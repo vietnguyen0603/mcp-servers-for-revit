@@ -77,7 +77,15 @@ namespace revit_mcp_plugin.Core
 
                 foreach (var failure in messages)
                 {
+                    // Read everything first: DeleteWarning / ResolveFailure invalidate the accessor.
                     var severity = failure.GetSeverity();
+                    var record = new JObject
+                    {
+                        ["transaction"] = transaction,
+                        ["severity"] = severity.ToString(),
+                        ["message"] = failure.GetDescriptionText(),
+                        ["elementIds"] = new JArray(failure.GetFailingElementIds().Select(id => id.ToString()))
+                    };
                     string action;
 
                     if (severity == FailureSeverity.Warning)
@@ -97,14 +105,8 @@ namespace revit_mcp_plugin.Core
                         action = "rolledBack";
                     }
 
-                    McpCommandScope.RecordFailure(new JObject
-                    {
-                        ["transaction"] = transaction,
-                        ["severity"] = severity.ToString(),
-                        ["message"] = failure.GetDescriptionText(),
-                        ["elementIds"] = new JArray(failure.GetFailingElementIds().Select(id => id.ToString())),
-                        ["action"] = action
-                    });
+                    record["action"] = action;
+                    McpCommandScope.RecordFailure(record);
                 }
 
                 if (rollback)
