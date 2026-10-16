@@ -19,5 +19,12 @@ namespace revit_mcp_plugin.Configuration
         [JsonProperty("port")]
         public int Port { get; set; } = 8080;
 
+        /// <summary>
+        /// <para>Transaction failures raised during MCP commands: "rollback" (default),
+        /// "resolve" (Revit's default resolution, may delete elements) or "off" (show Revit's dialogs).</para>
+        /// </summary>
+        [JsonProperty("failureHandling")]
+        public string FailureHandling { get; set; } = "rollback";
+
     }
 }
