@@ -380,3 +380,6 @@ opencode.json
 # single-exe build (server/scripts/build-exe.ts)
 server/dist/
 server/.exe-build/
+
+# Install packages from scripts/build-install-package.ps1
+/dist/
