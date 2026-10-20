@@ -71,6 +71,9 @@ namespace revit_mcp_plugin.Core
             // Load configuration and register commands.
             ConfigurationManager configManager = new ConfigurationManager(_logger);
             configManager.LoadConfiguration();
+
+            FailureGuard.Mode = FailureGuard.ParseMode(configManager.Config?.Settings?.FailureHandling);
+            _logger.Info("Transaction failure handling: {0}", FailureGuard.Mode);
             
 
             //// Read the service port from the configuration.
@@ -238,16 +241,23 @@ namespace revit_mcp_plugin.Core
                         $"Method '{request.Method}' not found");
                 }
 
-                // Execute command.
-                try
-                {                
-                    object result = command.Execute(request.GetParamsObject(), request.Id);
-
-                    return CreateSuccessResponse(request.Id, result);
-                }
-                catch (Exception ex)
+                // Execute command. The scope lets FailureGuard answer failure
+                // dialogs raised meanwhile and report them with the result.
+                using (var scope = McpCommandScope.Enter(request.Method))
                 {
-                    return CreateErrorResponse(request.Id, JsonRPCErrorCodes.InternalError, ex.Message);
+                    try
+                    {
+                        object result = command.Execute(request.GetParamsObject(), request.Id);
+
+                        return CreateSuccessResponse(request.Id, AttachFailureReport(result, scope));
+                    }
+                    catch (Exception ex)
+                    {
+                        string message = ex.Message;
+                        if (scope.HasFailures)
+                            message += $" [Revit failures: {scope.GetSummary()}]";
+                        return CreateErrorResponse(request.Id, JsonRPCErrorCodes.InternalError, message);
+                    }
                 }
             }
             catch (JsonException)
@@ -268,6 +278,26 @@ namespace revit_mcp_plugin.Core
                     $"Internal error: {ex.Message}"
                 );
             }
+        }
+
+        /// <summary>
+        /// Adds the failures Revit raised during the command as "revitFailures" to an
+        /// object result, so the caller learns about dismissed warnings and rollbacks.
+        /// </summary>
+        private object AttachFailureReport(object result, McpCommandScope scope)
+        {
+            if (!scope.HasFailures) return result;
+
+            JToken token = result is JToken jToken ? jToken : result == null ? null : JToken.FromObject(result);
+            if (token is JObject obj)
+            {
+                obj["revitFailures"] = scope.GetReport();
+                return obj;
+            }
+
+            _logger.Warning("Command {0}: Revit failures not attached to a non-object result: {1}",
+                scope.Method, scope.GetSummary());
+            return result;
         }
 
         private string CreateSuccessResponse(string id, object result)

@@ -30,6 +30,10 @@ namespace revit_mcp_plugin.Core
             mcp_settings_pushButtonData.LargeImage = new BitmapImage(new Uri("/RevitMCPPlugin;component/Core/Ressources/settings-32.png", UriKind.RelativeOrAbsolute));
             mcpPanel.AddItem(mcp_settings_pushButtonData);
 
+            // Answer transaction warnings / errors raised by MCP commands instead of
+            // letting a modal failure dialog block Revit (active only while a command runs).
+            FailureGuard.Register(application.ControlledApplication, new Utils.Logger());
+
             return Result.Succeeded;
         }
 
@@ -43,6 +47,8 @@ namespace revit_mcp_plugin.Core
                 }
             }
             catch { }
+
+            FailureGuard.Unregister();
 
             return Result.Succeeded;
         }
