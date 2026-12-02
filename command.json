@@ -604,6 +604,11 @@
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
+      "commandName": "link_pdf",
+      "description": "Link or import a PDF file into a view (image underlay) with page/placement options",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
       "commandName": "get_cad_geometry",
       "description": "Read a CAD import's curves in model coordinates grouped by layer, or list the CAD imports",
       "assemblyPath": "RevitMCPCommandSet.dll"

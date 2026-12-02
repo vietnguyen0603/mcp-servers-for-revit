@@ -540,6 +540,11 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
     readOnly: false,
     keywords: ["dwg", "dxf", "cad", "link cad", "import cad", "autocad", "layers", "underlay", "background drawing"],
   },
+  link_pdf: {
+    catalogs: ["structure", "architecture", "annotate"],
+    readOnly: false,
+    keywords: ["pdf", "underlay", "image", "link", "import", "drawing", "background"],
+  },
   get_cad_geometry: {
     catalogs: ["structure", "annotate"],
     readOnly: true,
