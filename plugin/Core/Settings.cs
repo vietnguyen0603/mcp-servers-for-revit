@@ -10,15 +10,38 @@ namespace revit_mcp_plugin.Core
     {
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
-            SettingsWindow window = new SettingsWindow(commandData.Application.Application.VersionNumber);
-            _ = new System.Windows.Interop.WindowInteropHelper(window)
+            SettingsWindow window = null;
+            try
             {
-                Owner = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle
-            };
-            window.WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen;
+                window = new SettingsWindow(commandData.Application.Application.VersionNumber);
+                _ = new System.Windows.Interop.WindowInteropHelper(window)
+                {
+                    Owner = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle
+                };
+                window.WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen;
 
-            window.Show();
+                window.Show();
+            }
+            catch (System.Exception ex)
+            {
+                try
+                {
+                    window?.Close();
+                }
+                catch
+                {
+                }
 
+                try
+                {
+                    TaskDialog.Show("revitMCP", $"Unable to open settings: {ex.Message}");
+                }
+                catch
+                {
+                }
+            }
+
+            message = null;
             return Result.Succeeded;
         }
     }

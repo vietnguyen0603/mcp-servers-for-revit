@@ -18,15 +18,25 @@ namespace revit_mcp_plugin.UI
 
             SocketService.Instance.StatusChanged += SocketService_StatusChanged;
             Closed += SettingsWindow_Closed;
-            RenderStatus(SocketService.Instance.Status);
 
-            // Initialize pages
-            commandSetPage = new CommandSetSettingsPage(revitYear);
+            try
+            {
+                RenderStatus(SocketService.Instance.Status);
 
-            // Load the default page
-            ContentFrame.Navigate(commandSetPage);
+                // Initialize pages
+                commandSetPage = new CommandSetSettingsPage(revitYear);
 
-            isInitialized = true;
+                // Load the default page
+                ContentFrame.Navigate(commandSetPage);
+
+                isInitialized = true;
+            }
+            catch
+            {
+                SocketService.Instance.StatusChanged -= SocketService_StatusChanged;
+                Closed -= SettingsWindow_Closed;
+                throw;
+            }
         }
 
         private void SocketService_StatusChanged(object sender, ServiceStatus status)

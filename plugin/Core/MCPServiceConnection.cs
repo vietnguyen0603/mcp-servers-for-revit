@@ -43,8 +43,7 @@ namespace revit_mcp_plugin.Core
             {
                 SocketService.Instance.ReportError(ex.Message);
                 TaskDialog.Show("revitMCP", $"Unable to open server: {ex.Message}");
-                message = ex.Message;
-                return Result.Failed;
+                return Result.Succeeded;
             }
         }
     }
