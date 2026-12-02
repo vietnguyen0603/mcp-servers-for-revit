@@ -115,7 +115,7 @@ If using a release ZIP, the command set is pre-installed inside the plugin. For 
 
 ## Tool Catalogs
 
-To keep the MCP client's context window small, the server exposes tools in two layers:
+To keep the MCP client's context window small, the server can expose tools in two layers (the default `REVIT_MCP_TOOL_MODE=all` loads every tool up front instead):
 
 - **Layer 1 (always loaded):** the `core` catalog plus three meta tools, about 3k tokens in total.
   - `search_tools` finds tools by keyword or catalog.
@@ -134,16 +134,17 @@ To keep the MCP client's context window small, the server exposes tools in two l
 | `data` | `database` | Local SQLite project and room storage |
 | `automation` | `code` | Run C# code inside Revit |
 
-Tools that modify the model can only be called after their catalog is enabled, so the client's per-tool permission prompts still apply.
+In `dynamic` mode, tools that modify the model can only be called after their catalog is enabled, so the client's per-tool permission prompts still apply.
 
 Configure the behaviour with environment variables on the MCP server:
 
 | Variable | Values | Default |
 | -------- | ------ | ------- |
-| `REVIT_MCP_TOOL_MODE` | `dynamic` (layered) or `all` (expose every tool up front) | `dynamic` |
+| `REVIT_MCP_TOOL_MODE` | `all` (expose every tool up front) or `dynamic` (layered) | `all` |
 | `REVIT_MCP_CATALOGS` | Comma-separated catalogs to load at startup, e.g. `structure,drafting` | *(none)* |
+| `REVIT_MCP_ALLOW_RAW_CODE` | `1` lets `send_code_to_revit` run raw C# | *(unset)* |
 
-`dynamic` mode relies on the client refreshing its tool list when it receives `notifications/tools/list_changed`. If your client does not, read-only tools still work through `call_tool`. For tools that modify the model, set `REVIT_MCP_TOOL_MODE=all` or preload their catalogs with `REVIT_MCP_CATALOGS`.
+By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for the layered mode, which relies on the client refreshing its tool list when it receives `notifications/tools/list_changed`. If your client does not, read-only tools still work through `call_tool`, and you can preload write-tool catalogs with `REVIT_MCP_CATALOGS`.
 
 ## Supported Tools
 
@@ -168,6 +169,7 @@ Configure the behaviour with environment variables on the MCP server:
 | `modify_levels` | structure, architecture | Rename/move levels, set Building Story, add missing structural/floor plans |
 | `create_offset_levels` | structure, architecture | Create levels offset from source levels (e.g. TOP PLATE 1' below each floor) with matching extents |
 | `set_wall_top_levels` | modify, structure, architecture | Re-constrain wall tops to another level (e.g. interior walls to TOP PLATE), with dry run |
+| `manage_wall_types` | architecture, structure | List, duplicate, modify or create wall types (width/depth in mm) |
 | `create_room` | architecture | Create and place rooms at specified locations |
 | `create_dimensions` | annotate | Create dimension annotations in the current view |
 | `create_structural_framing_system` | structure | Create a structural beam framing system |
@@ -177,7 +179,9 @@ Configure the behaviour with environment variables on the MCP server:
 | `create_member_array` | structure | Lay out purlins/girts between two bounding lines (spacing along the slope, boundary trim, slope rotation) as framing |
 | `create_family` | structure, architecture | Build a parametric family (.rfa) from a template, load it and create sized types: foundations (barrette / bored pile) or columns and framing with standard or built-up steel sections (I, box girder with flange overhang, cruciform, rect, circle, pipe, polygon); flex-tested before saving |
 | `modify_structural_members` | structure, modify | Edit placed beams/columns by filter: swap type, structural usage, offsets, levels, justification, mark/comments |
+| `set_floor_offset` | structure | Set the height-above-level offset (mm) of selected floors and return the resulting bounding boxes |
 | `attach_columns` | structure, modify | Attach/detach column tops and bases to beams, floors, roofs (auto-found above/below or by id), with justification, cut style and offset |
+| `modify_foundation_piers` | structure, modify | Change the type and/or length (mm) of foundation piers matched by family, type, mark or level (dry run supported) |
 | `summarize_structural_members` | structure | Group placed beams/columns by comments, mark, type, usage or level with counts and elevation ranges |
 | `delete_element` | modify | Delete elements by ID |
 | `rename_families_types` | modify, annotate | Find/replace family, type and system type names (e.g. TT -> AC template clean-up), dry run with collisions and names that can't be renamed in place |
@@ -200,10 +204,12 @@ Configure the behaviour with environment variables on the MCP server:
 | `create_revision_cloud` | annotate | Create revision clouds around rectangles or polygons |
 | `create_grid_dimensions` | annotate, structure | Create grid chain and overall dimensions in a view |
 | `create_spot_elevations` | annotate, structure | Create spot elevations and spot coordinates on elements |
+| `get_dimension_details` | annotate, views | Read dimensions in a view or by id with values (mm and feet-inches) and their referenced elements |
 | `find_tag_overlaps` | annotate | Report overlapping tags and annotations in a view |
 | `delete_orphaned_tags` | annotate | Delete tags that no longer reference an element |
 | `create_rebar_annotation` | annotate, structure | Create multi-rebar annotations and rebar tags |
 | `list_views` | views | List views, templates and view family types with their sheet placements |
+| `get_view_details` | views | Read detailed properties of views (type, scale, level, template, crop box and model bbox in mm) |
 | `list_sheets` | views | List sheets with title blocks, viewports and schedules, plus title block types |
 | `create_view` | views | Create plans, sections, elevations, 3D and drafting views |
 | `duplicate_view` | views | Duplicate views (copy, with detailing, or dependent) |
@@ -222,9 +228,11 @@ Configure the behaviour with environment variables on the MCP server:
 | `create_callout` | views | Create callout views |
 | `set_crop_region` | views | Set or fit the crop region of views |
 | `set_view_range` | views | Set the view range of plan views |
+| `manage_scope_boxes` | views | List scope boxes with their mm bounding boxes; resize or delete them |
 | `align_viewports` | views | Align viewports across sheets |
 | `update_viewports` | views | Renumber, retype, move, anchor and adjust titles of placed viewports |
 | `layout_detail_sheet_grid` | views | Re-lay out a typical-detail sheet series on the office 12-cell grid: measure, plan, apply (new sheets, detail numbers, reference remap; dry run by default) and verify |
+| `cleanup_drafting_views` | views | Find and delete drafting views by id or name substring (dry run supported) |
 | `export_room_data` | analyze, architecture | Export all room data from the project |
 | `get_grid_register_data` | structure | Return register-ready grid data (one record per grid, axis family and coordinate in mm) |
 | `get_column_wall_register_data` | structure | Return register-ready column and wall data (one record per physical column or wall leg in mm) |
@@ -236,7 +244,7 @@ Configure the behaviour with environment variables on the MCP server:
 | `store_project_data` | data | Store project metadata in local database |
 | `store_room_data` | data | Store room metadata in local database |
 | `query_stored_data` | data | Query stored project and room data |
-| `send_code_to_revit` | automation | Send C# code to Revit to execute |
+| `send_code_to_revit` | automation | Send C# code to Revit to execute (refuses unless `REVIT_MCP_ALLOW_RAW_CODE=1`) |
 | `say_hello` | core | Display a greeting dialog in Revit (connection test) |
 
 ## Testing

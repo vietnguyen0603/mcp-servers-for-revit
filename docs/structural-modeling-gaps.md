@@ -11,6 +11,7 @@ misused tool) is recorded here.
 |---|---|---|---|---|
 | 0 | Create/open the target project | none | user opened a new project manually | **S1 `open_or_create_project`** (template, path, save) + `get_document_info` (which doc is active) |
 | 1 | Rename/move template levels L1/L2 | `modify_annotations setParameters` (works on any element) | OK | **S2 `modify_levels`** (rename, elevation, story flag) — today only via a drafting tool by accident |
+| — | **Note on `send_code_to_revit`** | Several gaps below use `send_code_to_revit` as a fallback. This tool now requires `REVIT_MCP_ALLOW_RAW_CODE=1` to run; the default denies raw code for safety. | — | — |
 | 1 | 5 new levels | `create_level` | OK (creates *architectural* floor plans) | S3: option to create **structural plans** instead of floor/ceiling plans |
 | 2 | 29 grids, irregular spacing, labels C.5/E.8/F.6/G.5/H.5 | `send_code_to_revit` | OK | **S4 `create_grids` with explicit coordinates + labels** (`create_grid` only does uniform spacing, sequential labels, and always both directions) |
 | 3 | Load WWF column/beam, concrete beam, pile cap families | `send_code_to_revit` (`Document.LoadFamily`) | OK | **S5 `load_family`** (path or library search) |

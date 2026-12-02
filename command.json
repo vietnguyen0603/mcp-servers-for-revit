@@ -622,6 +622,41 @@
       "commandName": "purge_cad_leftovers",
       "description": "Delete unused CAD types and imported *.dwg filled region types / fill patterns, optional remap, dry run by default",
       "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "cleanup_drafting_views",
+      "description": "List or delete matching drafting views",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "get_dimension_details",
+      "description": "Read dimensions and their references",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "get_view_details",
+      "description": "Read view properties and bounding boxes",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "manage_scope_boxes",
+      "description": "List, resize, or delete scope boxes",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "manage_wall_types",
+      "description": "List, create, duplicate, or modify wall types",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "modify_foundation_piers",
+      "description": "List and modify foundation piers",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "set_floor_offset",
+      "description": "Set floor elevation offsets",
+      "assemblyPath": "RevitMCPCommandSet.dll"
     }
   ]
 }

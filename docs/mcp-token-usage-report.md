@@ -95,7 +95,7 @@ Notable items:
 | `create_point_based_element` with pasted payloads | 6 calls, 14k tokens of input | Motivated `dataFile` (S9). Now 738 beams from a file cost about 50 tokens of input |
 | `get_available_family_types` | 1 call, 4k tokens | Unfiltered lists are expensive |
 | `create_structural_columns` | 1 call, 2.4k tokens of results | Per-item results; summary mode is S9b |
-| `send_code_to_revit` | 43 calls, 17k tokens of input code | The scripts stand in for missing tools. Each one replaced by a tool saves its code plus the debugging round-trips |
+| `send_code_to_revit` | 43 calls, 17k tokens of input code | The scripts stand in for missing tools. Each one replaced by a tool saves its code plus the debugging round-trips. Note: `send_code_to_revit` now requires `REVIT_MCP_ALLOW_RAW_CODE=1` to run. |
 | `capture_view` / image reads | 16 images, about 26k tokens | Useful for checking, but the most expensive single results |
 
 ## Recommendations

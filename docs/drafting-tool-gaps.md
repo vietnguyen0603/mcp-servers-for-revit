@@ -56,7 +56,7 @@ Typical view: median 89 elements (p90 327, max 1,621). Scales 1:12 > 1:8 > 1:16 
 | G12 | Drafted schedules (lines + text tables) | `create_drafted_table { origin, columns, rows, cells, textType, rulingStyles }` |
 | G13 | Formatted text (numbered lists, bold/underline headings in NOTES) | `create_text_note` `format:{ list:"numbered", bold:[ranges], underline }` via `FormattedText` |
 | G14 | Imperial input | accept `"2'-9\""`, `"3/4\""`, or `units:"in"` on drafting tools (library is 100% imperial; every call needs ×25.4) |
-| G16 | `send_code_to_revit` hides runtime errors ("target of an invocation") | unwrap `TargetInvocationException.InnerException` message + stack line |
+| G16 | `send_code_to_revit` hides runtime errors ("target of an invocation") | unwrap `TargetInvocationException.InnerException` message + stack line. Note: `send_code_to_revit` now requires `REVIT_MCP_ALLOW_RAW_CODE=1` to run. |
 | G19 | Invisible boundary for filled/masking regions | accept `lineStyle:"Invisible"` → `<Invisible lines>` built-in style id |
 | G20 | `capture_view` min `pixelSize` 256 and switching views as side effect | document; optional `restoreActiveView:true` |
 

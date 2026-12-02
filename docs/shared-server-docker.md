@@ -67,7 +67,8 @@ Settings (environment variables):
 | `REVIT_MCP_USERS_FILE` | `users.json` (`/config/users.json` in the image) | `token` mode only |
 | `REVIT_MCP_RELEASES_DIR` | unset (`/releases` in the image) | Command set packages served to the plugins |
 | `REVIT_MCP_DB_PATH` | `server/revit-data.db` (`/data/revit-data.db` in the image) | SQLite store, shared by all users |
-| `REVIT_MCP_TOOL_MODE` / `REVIT_MCP_CATALOGS` | `dynamic` | Same as local mode, applied to every session |
+| `REVIT_MCP_TOOL_MODE` / `REVIT_MCP_CATALOGS` | `all` | Same as local mode, applied to every session (`dynamic` switches to the layered mode) |
+| `REVIT_MCP_ALLOW_RAW_CODE` | *(unset)* | `1` lets `send_code_to_revit` run raw C# |
 
 Update the server: `git pull && docker compose up -d --build`. Clients reconnect on their own.
 

@@ -92,8 +92,8 @@ describe("tool manifest", () => {
 });
 
 describe("readCatalogOptions", () => {
-  it("defaults to dynamic mode with no preloaded catalogs", () => {
-    expect(readCatalogOptions({})).toEqual({ mode: "dynamic", preload: [] });
+  it("defaults to all mode with no preloaded catalogs", () => {
+    expect(readCatalogOptions({})).toEqual({ mode: "all", preload: [] });
   });
 
   it("parses mode and resolves catalog aliases, skipping unknown names", () => {

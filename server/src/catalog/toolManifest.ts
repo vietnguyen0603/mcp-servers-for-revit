@@ -180,6 +180,21 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
     readOnly: false,
     keywords: ["wall", "core wall", "shear wall", "diaphragm wall", "retaining wall", "thickness", "bulk", "csv", "location line"],
   },
+  manage_wall_types: {
+    catalogs: ["architecture", "structure"],
+    readOnly: false,
+    keywords: ["wall", "wall type", "duplicate", "width", "depth", "thickness"],
+  },
+  set_floor_offset: {
+    catalogs: ["structure"],
+    readOnly: false,
+    keywords: ["floor", "slab", "height above level", "offset", "elevation"],
+  },
+  modify_foundation_piers: {
+    catalogs: ["structure", "modify"],
+    readOnly: false,
+    keywords: ["foundation", "pier", "pile", "length", "type", "mark"],
+  },
   save_document: { catalogs: ["core"], readOnly: false, keywords: ["save", "save as", "file", "rvt", "central", "compact"] },
   open_document: {
     catalogs: ["core"],
@@ -410,12 +425,34 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
     readOnly: true,
     keywords: ["text type", "dimension type", "filled region type", "line style", "viewport type", "title block", "standards", "drafting"],
   },
+  get_dimension_details: {
+    catalogs: ["annotate", "views"],
+    readOnly: true,
+    keywords: ["dimension", "value", "reference", "feet inches", "mark"],
+  },
 
   // views / sheets
   list_views: {
     catalogs: ["views"],
     readOnly: true,
     keywords: ["view template", "view family type", "plan", "section", "elevation", "placed"],
+  },
+  get_view_details: {
+    catalogs: ["views"],
+    readOnly: true,
+    keywords: ["view", "crop box", "bounding box", "template", "scale", "level"],
+  },
+  manage_scope_boxes: {
+    catalogs: ["views"],
+    readOnly: false,
+    destructive: true,
+    keywords: ["scope box", "resize", "bounding box", "delete"],
+  },
+  cleanup_drafting_views: {
+    catalogs: ["views"],
+    readOnly: false,
+    destructive: true,
+    keywords: ["drafting view", "cleanup", "delete", "dry run"],
   },
   list_sheets: { catalogs: ["views"], readOnly: true, keywords: ["sheet", "titleblock", "title block", "viewport"] },
   create_view: {

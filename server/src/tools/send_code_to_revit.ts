@@ -28,6 +28,18 @@ export function registerSendCodeToRevitTool(server: McpServer) {
       transactionMode: transactionModeSchema,
     },
     async (args, extra) => {
+      if (process.env.REVIT_MCP_ALLOW_RAW_CODE !== "1") {
+        return {
+          content: [
+            {
+              type: "text",
+              text: 'Raw C# execution is disabled. Use granular tools instead: "create_slabs", "create_grids", "set_crop_region", "create_grid_dimensions", "modify_levels", "list_views", "manage_wall_types", "manage_scope_boxes", "cleanup_drafting_views", "get_dimension_details", "set_floor_offset", or "modify_foundation_piers". Set REVIT_MCP_ALLOW_RAW_CODE=1 to explicitly enable this escape hatch.',
+            },
+          ],
+          isError: true,
+        };
+      }
+
       const params = {
         code: args.code,
         parameters: args.parameters || [],

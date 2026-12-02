@@ -26,12 +26,12 @@ export interface CatalogOptions {
 
 /** Read `REVIT_MCP_TOOL_MODE` and `REVIT_MCP_CATALOGS` from the environment. */
 export function readCatalogOptions(env: NodeJS.ProcessEnv = process.env): CatalogOptions {
-  const rawMode = (env.REVIT_MCP_TOOL_MODE ?? "dynamic").trim().toLowerCase();
-  let mode: ToolMode = "dynamic";
-  if (rawMode === "all") {
-    mode = "all";
-  } else if (rawMode !== "dynamic") {
-    console.error(`Unknown REVIT_MCP_TOOL_MODE "${rawMode}", using "dynamic"`);
+  const rawMode = (env.REVIT_MCP_TOOL_MODE ?? "all").trim().toLowerCase();
+  let mode: ToolMode = "all";
+  if (rawMode === "dynamic") {
+    mode = "dynamic";
+  } else if (rawMode !== "all") {
+    console.warn(`Unknown REVIT_MCP_TOOL_MODE "${rawMode}", using "all"`);
   }
 
   const preload: string[] = [];
