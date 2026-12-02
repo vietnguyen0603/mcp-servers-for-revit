@@ -1,0 +1,33 @@
+<Window x:Class="revit_mcp_plugin.UI.PluginToast"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        WindowStartupLocation="Manual"
+        Topmost="True"
+        ShowActivated="False"
+        Width="420"
+        Height="48"
+        UseLayoutRounding="True"
+        Background="{DynamicResource Plugin.Brush.Surface.Canvas}"
+        PreviewMouseLeftButtonDown="Window_PreviewMouseLeftButtonDown">
+    <Window.Resources>
+        <ResourceDictionary Source="/RevitMCPPlugin;component/UI/PluginTheme.Light.xaml"/>
+    </Window.Resources>
+    <Border Background="{DynamicResource Plugin.Brush.Surface.Canvas}">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="4"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="AccentBorder"/>
+            <TextBlock x:Name="MessageTextBlock"
+                       Grid.Column="1"
+                       Margin="14,0"
+                       VerticalAlignment="Center"
+                       TextWrapping="NoWrap"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource Plugin.Brush.Text.Primary}"/>
+        </Grid>
+    </Border>
+</Window>

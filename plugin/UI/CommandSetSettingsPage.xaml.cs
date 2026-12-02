@@ -385,7 +385,8 @@ namespace revit_mcp_plugin.UI
                 if (source.IsManaged)
                 {
                     CommandSourceText.Text = $"Managed by {source.ServerUrl} · version {source.Version} · applies next Revit session · Using installed version";
-                    CommandSourceBorder.Style = (Style)FindResource("Plugin.Status.Warning");
+                    var style = ResolveStyle("Plugin.Status.Warning");
+                    if (style != null) CommandSourceBorder.Style = style;
                     SaveButton.IsEnabled = false;
                     SelectAllButton.IsEnabled = false;
                     UnselectAllButton.IsEnabled = false;
@@ -394,13 +395,15 @@ namespace revit_mcp_plugin.UI
                 else if (!string.IsNullOrEmpty(source.ServerUrl))
                 {
                     CommandSourceText.Text = "Using local selection";
-                    CommandSourceBorder.Style = (Style)FindResource("Plugin.Status.Warning");
+                    var style = ResolveStyle("Plugin.Status.Warning");
+                    if (style != null) CommandSourceBorder.Style = style;
                     SetCommandSelectionEnabled(true);
                 }
                 else
                 {
                     CommandSourceText.Text = "Local selection";
-                    CommandSourceBorder.Style = (Style)FindResource("Plugin.Status.Stopped");
+                    var style = ResolveStyle("Plugin.Status.Stopped");
+                    if (style != null) CommandSourceBorder.Style = style;
                     SetCommandSelectionEnabled(true);
                 }
             }
@@ -424,9 +427,22 @@ namespace revit_mcp_plugin.UI
             pageStatusDetails = details;
             PageStatusText.Text = message;
             PageStatusBorder.Visibility = Visibility.Visible;
-            PageStatusBorder.Style = (Style)FindResource(isError ? "Plugin.Status.Error" : "Plugin.Status.Stopped");
+            var style = ResolveStyle(isError ? "Plugin.Status.Error" : "Plugin.Status.Stopped");
+            if (style != null) PageStatusBorder.Style = style;
             CopyDetailsButton.Visibility = isError ? Visibility.Visible : Visibility.Collapsed;
             OpenLogButton.Visibility = isError ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private Style ResolveStyle(string key)
+        {
+            try
+            {
+                return FindResource(key) as Style;
+            }
+            catch (ResourceReferenceKeyNotFoundException)
+            {
+                return null;
+            }
         }
 
         private void CopyDetailsButton_Click(object sender, RoutedEventArgs e)

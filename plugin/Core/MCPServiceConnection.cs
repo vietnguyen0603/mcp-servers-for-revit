@@ -1,6 +1,7 @@
 ﻿using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using revit_mcp_plugin.UI;
 using System;
 
 namespace revit_mcp_plugin.Core
@@ -19,7 +20,7 @@ namespace revit_mcp_plugin.Core
                 {
                     service.Stop();
                     Application.UpdateServiceToggle(false, service.Port);
-                    TaskDialog.Show("revitMCP", "Close Server");
+                    ToastNotifier.Show("MCP server stopped", PluginToastKind.Info);
                 }
                 else
                 {
@@ -29,11 +30,11 @@ namespace revit_mcp_plugin.Core
                     if (result.Succeeded)
                     {
                         Application.UpdateServiceToggle(true, service.Port);
-                        TaskDialog.Show("revitMCP", "Open Server");
+                        ToastNotifier.Show($"MCP server started · port {service.Port}", PluginToastKind.Success);
                     }
                     else
                     {
-                        TaskDialog.Show("revitMCP", result.ErrorMessage);
+                        ToastNotifier.Show(result.ErrorMessage, PluginToastKind.Error);
                     }
                 }
 
@@ -42,7 +43,7 @@ namespace revit_mcp_plugin.Core
             catch (Exception ex)
             {
                 SocketService.Instance.ReportError(ex.Message);
-                TaskDialog.Show("revitMCP", $"Unable to open server: {ex.Message}");
+                ToastNotifier.Show($"Unable to open server: {ex.Message}", PluginToastKind.Error);
                 return Result.Succeeded;
             }
         }

@@ -67,7 +67,20 @@ namespace revit_mcp_plugin.UI
                 status.State == ServiceState.Starting ? "Plugin.Status.Warning" :
                 status.State == ServiceState.Listening || status.State == ServiceState.ClientConnected || status.State == ServiceState.CommandRunning ? "Plugin.Status.Listening" :
                 "Plugin.Status.Stopped";
-            ServiceStatusBorder.Style = (Style)FindResource(styleKey);
+            var style = ResolveStyle(styleKey);
+            if (style != null) ServiceStatusBorder.Style = style;
+        }
+
+        private Style ResolveStyle(string key)
+        {
+            try
+            {
+                return FindResource(key) as Style;
+            }
+            catch (ResourceReferenceKeyNotFoundException)
+            {
+                return null;
+            }
         }
 
         private static string GetStateLabel(ServiceState state)

@@ -34,7 +34,7 @@ namespace revit_mcp_plugin.Core
 
                 try
                 {
-                    TaskDialog.Show("revitMCP", $"Unable to open settings: {ex.Message}");
+                    ToastNotifier.Show($"Unable to open settings: {ex.Message}", PluginToastKind.Error);
                 }
                 catch
                 {
