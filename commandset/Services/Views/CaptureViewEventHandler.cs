@@ -69,9 +69,51 @@ namespace RevitMCPCommandSet.Services.Views
         {
             var doc = uiDoc.Document;
             var active = uiDoc.ActiveView;
+            var elementIds = parameters["elementIds"] as JArray;
+            if (parameters["elementIds"] != null && elementIds == null)
+                throw new ArgumentException("'elementIds' must be an array.");
+
             var zoomToFit = parameters.Value<bool?>("zoomToFit") ?? true;
             var zoomed = false;
-            if (zoomToFit)
+            var elementsSkipped = new List<long>();
+            if (elementIds != null)
+            {
+                var ids = elementIds.Select(token =>
+                {
+                    if (token.Type != JTokenType.Integer)
+                        throw new ArgumentException("Each 'elementIds' item must be an integer.");
+                    return token.Value<long>();
+                }).Distinct().ToList();
+                var visible = VisibleElementIds(doc, active);
+                var points = new List<XYZ>();
+                foreach (var id in ids)
+                {
+                    var element = doc.GetElement(id.ToRevitElementId());
+                    if (element == null || visible == null || !visible.Contains(id))
+                    {
+                        elementsSkipped.Add(id);
+                        continue;
+                    }
+
+                    var box = element.get_BoundingBox(active);
+                    if (box == null || !box.Enabled)
+                    {
+                        elementsSkipped.Add(id);
+                        continue;
+                    }
+
+                    points.AddRange(Corners(box));
+                }
+
+                var uiView = uiDoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == active.Id);
+                if (points.Count > 0 && uiView != null)
+                {
+                    var rectangle = ZoomRectangle(active, points);
+                    uiView.ZoomAndCenterRectangle(rectangle.Item1, rectangle.Item2);
+                    zoomed = true;
+                }
+            }
+            else if (zoomToFit)
             {
                 var uiView = uiDoc.GetOpenUIViews().FirstOrDefault(v => v.ViewId == active.Id);
                 if (uiView != null)
@@ -94,7 +136,7 @@ namespace RevitMCPCommandSet.Services.Views
             // which needs no on-screen graphics.
             var options = new ImageExportOptions
             {
-                ExportRange = zoomToFit ? ExportRange.SetOfViews : ExportRange.VisibleRegionOfCurrentView,
+                ExportRange = elementIds != null || !zoomToFit ? ExportRange.VisibleRegionOfCurrentView : ExportRange.SetOfViews,
                 FilePath = Path.Combine(folder, prefix),
                 HLRandWFViewsFileType = ImageFileType.PNG,
                 ShadowViewsFileType = ImageFileType.PNG,
@@ -103,7 +145,7 @@ namespace RevitMCPCommandSet.Services.Views
                 PixelSize = Math.Max(64, Math.Min(4096, parameters.Value<int?>("pixelSize") ?? 1600)),
                 FitDirection = FitDirectionType.Horizontal
             };
-            if (zoomToFit)
+            if (elementIds == null && zoomToFit)
                 options.SetViewsAndSheets(new List<ElementId> { active.Id });
 
             var before = ExportFileUtils.Snapshot(folder);
@@ -119,7 +161,22 @@ namespace RevitMCPCommandSet.Services.Views
                 ? Convert.ToBase64String(File.ReadAllBytes(file))
                 : null;
 
-            return Ok($"Captured '{active.Name}'{(zoomed ? " (zoomed to fit)" : "")}.", new
+            if (elementIds == null)
+                return Ok($"Captured '{active.Name}'{(zoomed ? " (zoomed to fit)" : "")}.", new
+                {
+                    viewId = active.Id.GetValue(),
+                    viewName = active.Name,
+                    viewType = active.ViewType.ToString(),
+                    scale = active.ViewType == ViewType.DrawingSheet || active.ViewType == ViewType.Schedule
+                        ? (int?)null
+                        : active.Scale,
+                    zoomedToFit = zoomed,
+                    restoredActiveView = willRestore,
+                    file,
+                    imageBase64
+                });
+
+            return Ok($"Captured '{active.Name}'{(zoomed ? " (zoomed to requested elements)" : "")}.", new
             {
                 viewId = active.Id.GetValue(),
                 viewName = active.Name,
@@ -128,10 +185,61 @@ namespace RevitMCPCommandSet.Services.Views
                     ? (int?)null
                     : active.Scale,
                 zoomedToFit = zoomed,
+                zoomedToElements = zoomed,
+                elementsSkipped,
                 restoredActiveView = willRestore,
                 file,
                 imageBase64
             });
+        }
+        private static HashSet<long> VisibleElementIds(Document doc, View view)
+        {
+            try
+            {
+                return new FilteredElementCollector(doc, view.Id)
+                    .WhereElementIsNotElementType()
+                    .ToElementIds()
+                    .Select(id => id.GetValue())
+                    .ToHashSet();
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+        private static Tuple<XYZ, XYZ> ZoomRectangle(View view, IEnumerable<XYZ> points)
+        {
+            var right = view.RightDirection;
+            var up = view.UpDirection;
+            var minRight = points.Min(point => point.DotProduct(right));
+            var maxRight = points.Max(point => point.DotProduct(right));
+            var minUp = points.Min(point => point.DotProduct(up));
+            var maxUp = points.Max(point => point.DotProduct(up));
+            if (maxRight - minRight < 1e-3)
+            {
+                minRight -= 0.5;
+                maxRight += 0.5;
+            }
+            if (maxUp - minUp < 1e-3)
+            {
+                minUp -= 0.5;
+                maxUp += 0.5;
+            }
+
+            var origin = view.Origin;
+            var originRight = origin.DotProduct(right);
+            var originUp = origin.DotProduct(up);
+            return Tuple.Create(
+                origin + right * (minRight - originRight) + up * (minUp - originUp),
+                origin + right * (maxRight - originRight) + up * (maxUp - originUp));
+        }
+        private static IEnumerable<XYZ> Corners(BoundingBoxXYZ box)
+        {
+            var transform = box.Transform ?? Transform.Identity;
+            foreach (var x in new[] { box.Min.X, box.Max.X })
+            foreach (var y in new[] { box.Min.Y, box.Max.Y })
+            foreach (var z in new[] { box.Min.Z, box.Max.Z })
+                yield return transform.OfPoint(new XYZ(x, y, z));
         }
     }
 }
