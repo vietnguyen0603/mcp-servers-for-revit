@@ -21,6 +21,14 @@ namespace revit_mcp_plugin.Core
         public List<string> CommandNames { get; set; } = new List<string>();
     }
 
+    public sealed class CommandSetSource
+    {
+        public string ServerUrl { get; set; }
+        public string Version { get; set; }
+        public bool IsManaged { get; set; }
+        public bool IsInstalledFallback { get; set; }
+    }
+
     /// <summary>
     /// Keeps the command set in sync with the office MCP server, so new tools
     /// reach every PC without reinstalling the plugin.
@@ -111,6 +119,31 @@ namespace revit_mcp_plugin.Core
                 _log($"Ignoring invalid {SettingsFileName}: {ex.Message}");
                 return null;
             }
+        }
+
+        public CommandSetSource GetSource(string revitYear)
+        {
+            var serverUrl = ReadServerUrl();
+            if (serverUrl == null)
+                return new CommandSetSource();
+
+            var managedRoot = Path.Combine(_commandsDirectory, ManagedFolderName);
+            if (!Directory.Exists(managedRoot))
+                return new CommandSetSource { ServerUrl = serverUrl };
+
+            var latest = string.IsNullOrEmpty(revitYear)
+                ? null
+                : ReadCurrent(Path.Combine(managedRoot, revitYear));
+
+            return latest == null
+                ? new CommandSetSource { ServerUrl = serverUrl }
+                : new CommandSetSource
+                {
+                    ServerUrl = serverUrl,
+                    Version = latest.Version,
+                    IsManaged = true,
+                    IsInstalledFallback = true
+                };
         }
 
         /// <summary>

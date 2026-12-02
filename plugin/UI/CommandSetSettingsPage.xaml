@@ -6,95 +6,107 @@
              xmlns:local="clr-namespace:revit_mcp_plugin.UI"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
-    <Grid>
+    <Grid Background="{DynamicResource Plugin.Brush.Surface.Canvas}">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <!-- Title -->
         <StackPanel Grid.Row="0" Margin="0,0,0,15">
-            <TextBlock Text="Command Set Settings" FontSize="22" FontWeight="SemiBold"/>
+            <TextBlock Text="Command Set Settings" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource Plugin.Brush.Text.Primary}"/>
             <TextBlock Text="Select the commands you want to enable" 
-                       Foreground="#666666" Margin="0,5,0,0"/>
+                        Foreground="{DynamicResource Plugin.Brush.Text.Secondary}" Margin="0,5,0,0"/>
         </StackPanel>
-        <!-- Main Content Area -->
-        <Grid Grid.Row="1">
+        <Border Grid.Row="1" x:Name="CommandSourceBorder" BorderThickness="1" CornerRadius="{DynamicResource Plugin.Radius.Control}" Padding="10,6" Margin="0,0,0,12"
+                Style="{DynamicResource Plugin.Status.Stopped}" AutomationProperties.Name="Command source">
+            <TextBlock x:Name="CommandSourceText" TextWrapping="Wrap" Foreground="{DynamicResource Plugin.Brush.Text.Primary}"/>
+        </Border>
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="250"/>
+                <ColumnDefinition Width="2*" MinWidth="240"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <!-- Command Set List -->
-            <Border Grid.Column="0" BorderBrush="#e0e0e0" BorderThickness="1">
+            <Border Grid.Column="0" BorderBrush="{DynamicResource Plugin.Brush.Border.Default}" BorderThickness="1">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <TextBlock Grid.Row="0" Text="Available Command Sets" Padding="10,8" 
-                               Background="#f0f0f0" FontWeight="SemiBold"/>
+                               Background="{DynamicResource Plugin.Brush.Surface.Sunken}" Foreground="{DynamicResource Plugin.Brush.Text.Primary}" FontWeight="SemiBold"/>
                     <ListBox Grid.Row="1" x:Name="CommandSetListBox" 
-                             SelectionChanged="CommandSetListBox_SelectionChanged"
-                             BorderThickness="0">
+                              SelectionChanged="CommandSetListBox_SelectionChanged"
+                              Style="{DynamicResource Plugin.List}" BorderThickness="0" AutomationProperties.Name="Available command sets">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Margin="5">
-                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource Plugin.Brush.Text.Primary}"/>
                                     <TextBlock Text="{Binding Description}" 
                                                TextWrapping="Wrap" Margin="0,3,0,0"
-                                               Foreground="#666"/>
+                                                Foreground="{DynamicResource Plugin.Brush.Text.Secondary}"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </Grid>
             </Border>
-            <!-- Command Set Features List -->
-            <Border Grid.Column="1" BorderBrush="#e0e0e0" BorderThickness="0,1,1,1"
+            <Border Grid.Column="1" BorderBrush="{DynamicResource Plugin.Brush.Border.Default}" BorderThickness="0,1,1,1"
                     Margin="10,0,0,0">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" x:Name="FeaturesHeaderTextBlock" 
-                               Text="Feature List" Padding="10,8" 
-                               Background="#f0f0f0" FontWeight="SemiBold"/>
-                    <ListView Grid.Row="1" x:Name="FeaturesListView" BorderThickness="0">
+                    <TextBlock Grid.Row="0" x:Name="FeaturesHeaderTextBlock"
+                                Text="Feature List" Padding="10,8"
+                                Background="{DynamicResource Plugin.Brush.Surface.Sunken}" Foreground="{DynamicResource Plugin.Brush.Text.Primary}" FontWeight="SemiBold"/>
+                    <ListView Grid.Row="1" x:Name="FeaturesListView" BorderThickness="0" AutomationProperties.Name="Commands in selected command set">
                         <ListView.View>
                             <GridView>
-                                <GridViewColumn Header="Enable" Width="50">
+                                <GridViewColumn Header="Enable" Width="60">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
                                             <CheckBox IsChecked="{Binding Enabled, Mode=TwoWay}"
-                                                     HorizontalAlignment="Center"/>
+                                                      HorizontalAlignment="Center" AutomationProperties.Name="Enable command"/>
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn Header="Name" Width="150" 
+                                <GridViewColumn Header="Name" Width="180"
                                                DisplayMemberBinding="{Binding CommandName}"/>
                                 <GridViewColumn Header="Description" Width="280" 
                                                DisplayMemberBinding="{Binding Description}"/>
                             </GridView>
                         </ListView.View>
                     </ListView>
-                    <!-- Displayed when no command set is selected -->
                     <TextBlock Grid.Row="1" x:Name="NoSelectionTextBlock"
                               Text="Please select a command set from the left to view its commands" 
                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                              Foreground="#999" FontSize="14" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Plugin.Brush.Text.Secondary}" FontSize="14" TextWrapping="Wrap"
                               Visibility="Collapsed"/>
                 </Grid>
             </Border>
         </Grid>
-        <!-- Bottom Buttons -->
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,15,0,0">
-            <Button Content="Open CommandSet Folder" Width="150" Height="30" Margin="0,0,10,0" Click="OpenFolderButton_Click"/>
-            <Button Content="Refresh" Width="80" Height="30" Margin="0,0,10,0" Click="RefreshButton_Click"/>
-            <Button Content="Select All" Width="80" Height="30" Margin="0,0,10,0" Click="SelectAllButton_Click"/>
-            <Button Content="Deselect All" Width="80" Height="30" Margin="0,0,10,0" Click="UnselectAllButton_Click"/>
-            <Button Content="Save" Width="80" Height="30" Background="#0078D7" Foreground="White" 
-                   Click="SaveButton_Click"/>
-        </StackPanel>
+        <Grid Grid.Row="3" Margin="0,15,0,0">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <Border x:Name="PageStatusBorder" Grid.Row="0" Padding="10,6" BorderThickness="1" CornerRadius="{DynamicResource Plugin.Radius.Control}"
+                    Style="{DynamicResource Plugin.Status.Stopped}" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="PageStatusText" TextWrapping="Wrap" Foreground="{DynamicResource Plugin.Brush.Text.Primary}"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0">
+                        <Button x:Name="CopyDetailsButton" Content="Copy details" Style="{DynamicResource Plugin.Button}" Click="CopyDetailsButton_Click" Visibility="Collapsed" AutomationProperties.Name="Copy error details"/>
+                        <Button x:Name="OpenLogButton" Content="Open log" Style="{DynamicResource Plugin.Button}" Margin="8,0,0,0" Click="OpenLogButton_Click" Visibility="Collapsed" AutomationProperties.Name="Open MCP log"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,15,0,0">
+                <Button Content="Open CommandSet Folder" Style="{DynamicResource Plugin.Button}" Margin="0,0,10,0" Click="OpenFolderButton_Click" AutomationProperties.Name="Open CommandSet folder"/>
+                <Button Content="Refresh" Style="{DynamicResource Plugin.Button}" Margin="0,0,10,0" Click="RefreshButton_Click" AutomationProperties.Name="Refresh command sets"/>
+                <Button x:Name="SelectAllButton" Content="Select All" Style="{DynamicResource Plugin.Button}" Margin="0,0,10,0" Click="SelectAllButton_Click" AutomationProperties.Name="Enable all commands in selected command set"/>
+                <Button x:Name="UnselectAllButton" Content="Deselect All" Style="{DynamicResource Plugin.Button}" Margin="0,0,10,0" Click="UnselectAllButton_Click" AutomationProperties.Name="Disable all commands in selected command set"/>
+                <Button x:Name="SaveButton" Content="Save" Style="{DynamicResource Plugin.Button.Primary}" Click="SaveButton_Click" AutomationProperties.Name="Save command selection"/>
+            </StackPanel>
+        </Grid>
     </Grid>
 </Page>

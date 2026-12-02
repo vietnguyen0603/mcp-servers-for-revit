@@ -10,7 +10,7 @@ namespace revit_mcp_plugin.Core
     {
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
-            SettingsWindow window = new SettingsWindow();
+            SettingsWindow window = new SettingsWindow(commandData.Application.Application.VersionNumber);
             _ = new System.Windows.Interop.WindowInteropHelper(window)
             {
                 Owner = System.Diagnostics.Process.GetCurrentProcess().MainWindowHandle

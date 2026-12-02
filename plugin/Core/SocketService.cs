@@ -19,12 +19,19 @@ namespace revit_mcp_plugin.Core
         private static SocketService _instance;
         private TcpListener _listener;
         private Thread _listenerThread;
-        private bool _isRunning;
+        private volatile bool _isRunning;
         private int _port = 8080;
         private UIApplication _uiApp;
         private ICommandRegistry _commandRegistry;
         private ILogger _logger;
         private CommandExecutor _commandExecutor;
+        private readonly object _statusLock = new object();
+        private ServiceStatus _status = new ServiceStatus(ServiceState.Stopped, 8080, 0, null, "Stopped; not listening.");
+        private int _clientCount;
+        private int _activeCommandCount;
+        private string _activeCommand;
+
+        public event EventHandler<ServiceStatus> StatusChanged;
 
         public static SocketService Instance
         {
@@ -43,6 +50,15 @@ namespace revit_mcp_plugin.Core
         }
 
         public bool IsRunning => _isRunning;
+
+        public ServiceStatus Status
+        {
+            get
+            {
+                lock (_statusLock)
+                    return _status;
+            }
+        }
 
         public int Port
         {
@@ -76,12 +92,11 @@ namespace revit_mcp_plugin.Core
             _logger.Info("Transaction failure handling: {0}", FailureGuard.Mode);
             
 
-            //// Read the service port from the configuration.
-            //if (configManager.Config.Settings.Port > 0)
-            //{
-            //    _port = configManager.Config.Settings.Port;
-            //}
-            _port = 8080; // Hard-wired port number.
+            int configuredPort = configManager.Config?.Settings?.Port ?? 8080;
+            if (configuredPort >= 1 && configuredPort <= 65535)
+                _port = configuredPort;
+            else
+                _logger.Warning("Invalid configured port {0}; using port 8080.", configuredPort);
 
             // Load command.
             CommandManager commandManager = new CommandManager(
@@ -91,12 +106,14 @@ namespace revit_mcp_plugin.Core
             _logger.Info($"Socket service initialized on port {_port}");
         }
 
-        public void Start()
+        public SocketStartResult Start()
         {
-            if (_isRunning) return;
+            if (_isRunning)
+                return SocketStartResult.Success();
 
             try
             {
+                PublishStatus(ServiceState.Starting, $"Starting on port {_port}.");
                 _isRunning = true;
                 _listener = new TcpListener(IPAddress.Any, _port);
                 _listener.Start();
@@ -105,11 +122,25 @@ namespace revit_mcp_plugin.Core
                 {
                     IsBackground = true
                 };
-                _listenerThread.Start();              
+                _listenerThread.Start();
+                PublishStatus(ServiceState.Listening, $"Listening on port {_port}.");
+                return SocketStartResult.Success();
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 _isRunning = false;
+                try
+                {
+                    _listener?.Stop();
+                }
+                catch
+                {
+                }
+                _listener = null;
+                string message = $"Unable to listen on port {_port}: {ex.Message}";
+                _logger.Error(message);
+                PublishStatus(ServiceState.Error, message);
+                return SocketStartResult.Failure(message);
             }
         }
 
@@ -128,10 +159,14 @@ namespace revit_mcp_plugin.Core
                 {
                     _listenerThread.Join(1000);
                 }
+
+                PublishStatus(ServiceState.Stopped, "Stopped; not listening.");
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // log error
+                string message = $"Unable to stop the listener: {ex.Message}";
+                _logger.Error(message);
+                PublishStatus(ServiceState.Error, message);
             }
         }
 
@@ -142,6 +177,8 @@ namespace revit_mcp_plugin.Core
                 while (_isRunning)
                 {
                     TcpClient client = _listener.AcceptTcpClient();
+                    Interlocked.Increment(ref _clientCount);
+                    PublishConnectedStatus();
 
                     Thread clientThread = new Thread(HandleClientCommunication)
                     {
@@ -150,13 +187,15 @@ namespace revit_mcp_plugin.Core
                     clientThread.Start(client);
                 }
             }
-            catch (SocketException)
+            catch (SocketException ex)
             {
-                
+                if (_isRunning)
+                    ListenerFailed($"Listener error: {ex.Message}");
             }
-            catch(Exception)
+            catch(Exception ex)
             {
-                // log
+                if (_isRunning)
+                    ListenerFailed($"Listener error: {ex.Message}");
             }
         }
 
@@ -205,13 +244,16 @@ namespace revit_mcp_plugin.Core
                     }
                 }
             }
-            catch(Exception)
+            catch(Exception ex)
             {
-                // log
+                ReportError($"Client communication failed: {ex.Message}");
             }
             finally
             {
                 tcpClient.Close();
+                Interlocked.Decrement(ref _clientCount);
+                if (Status.State != ServiceState.Error)
+                    PublishConnectedStatus();
             }
         }
 
@@ -241,6 +283,8 @@ namespace revit_mcp_plugin.Core
                         $"Method '{request.Method}' not found");
                 }
 
+                bool commandFailed = false;
+                CommandStarted(request.Method);
                 // Execute command. The scope lets FailureGuard answer failure
                 // dialogs raised meanwhile and report them with the result.
                 using (var scope = McpCommandScope.Enter(request.Method))
@@ -256,7 +300,13 @@ namespace revit_mcp_plugin.Core
                         string message = ex.Message;
                         if (scope.HasFailures)
                             message += $" [Revit failures: {scope.GetSummary()}]";
+                        commandFailed = true;
+                        ReportError($"Command {request.Method} failed: {message}");
                         return CreateErrorResponse(request.Id, JsonRPCErrorCodes.InternalError, message);
+                    }
+                    finally
+                    {
+                        CommandFinished(commandFailed);
                     }
                 }
             }
@@ -277,6 +327,82 @@ namespace revit_mcp_plugin.Core
                     JsonRPCErrorCodes.InternalError,
                     $"Internal error: {ex.Message}"
                 );
+            }
+        }
+
+        public void ReportError(string message)
+        {
+            _logger.Error(message);
+            PublishStatus(ServiceState.Error, message);
+        }
+
+        private void CommandStarted(string commandName)
+        {
+            Interlocked.Increment(ref _activeCommandCount);
+            lock (_statusLock)
+                _activeCommand = commandName;
+            PublishStatus(ServiceState.CommandRunning, $"Running {commandName}.");
+        }
+
+        private void CommandFinished(bool failed)
+        {
+            if (Interlocked.Decrement(ref _activeCommandCount) <= 0)
+            {
+                Interlocked.Exchange(ref _activeCommandCount, 0);
+                lock (_statusLock)
+                    _activeCommand = null;
+            }
+            if (failed)
+                PublishStatus(ServiceState.Error, Status.Message);
+            else
+                PublishConnectedStatus();
+        }
+
+        private void ListenerFailed(string message)
+        {
+            _isRunning = false;
+            _listener = null;
+            ReportError(message);
+        }
+
+        private void PublishConnectedStatus()
+        {
+            if (!_isRunning)
+                return;
+
+            if (Volatile.Read(ref _activeCommandCount) > 0)
+            {
+                string commandName;
+                lock (_statusLock)
+                    commandName = _activeCommand;
+                PublishStatus(ServiceState.CommandRunning, $"Running {commandName}.");
+            }
+            else if (Volatile.Read(ref _clientCount) > 0)
+            {
+                PublishStatus(ServiceState.ClientConnected, "Client connected.");
+            }
+            else
+            {
+                PublishStatus(ServiceState.Listening, $"Listening on port {_port}.");
+            }
+        }
+
+        private void PublishStatus(ServiceState state, string message)
+        {
+            ServiceStatus status;
+            lock (_statusLock)
+            {
+                status = new ServiceStatus(state, _port, Volatile.Read(ref _clientCount), _activeCommand, message);
+                _status = status;
+            }
+
+            try
+            {
+                StatusChanged?.Invoke(this, status);
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("Unable to publish service status: {0}", ex.Message);
             }
         }
 

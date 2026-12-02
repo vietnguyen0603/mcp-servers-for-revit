@@ -5,27 +5,47 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:revit_mcp_plugin.UI"
              mc:Ignorable="d" 
-             Title="Settings" Height="500" Width="850">
-    <Grid>
+               Title="MCP Settings" MinHeight="560" MinWidth="850">
+    <Window.Resources>
+        <ResourceDictionary Source="/RevitMCPPlugin;component/UI/PluginTheme.Light.xaml"/>
+    </Window.Resources>
+    <Grid Background="{DynamicResource Plugin.Brush.Surface.Canvas}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="200"/>
+            <ColumnDefinition Width="240" MinWidth="240"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Left navigation -->
-        <Border Grid.Column="0" Background="#f5f5f5" BorderBrush="#e0e0e0" BorderThickness="0,0,1,0">
-            <ListBox x:Name="NavListBox" BorderThickness="0" Background="Transparent" 
-                     SelectionChanged="NavListBox_SelectionChanged">
-                <ListBoxItem x:Name="CommandSetItem" IsSelected="True" Padding="10,8">
-                    <TextBlock Text="CommandSet" FontSize="14"/>
+        <Border Grid.Column="0" Background="{DynamicResource Plugin.Brush.Surface.Sunken}" BorderBrush="{DynamicResource Plugin.Brush.Border.Default}" BorderThickness="0,0,1,0">
+            <ListBox x:Name="NavListBox" Style="{DynamicResource Plugin.List}" BorderThickness="0" Background="Transparent"
+                     AutomationProperties.Name="Settings navigation" SelectionChanged="NavListBox_SelectionChanged">
+                <ListBoxItem x:Name="CommandSetItem" IsSelected="True" Padding="10,8" AutomationProperties.Name="Command Sets">
+                    <TextBlock Text="Command Sets" FontSize="14"/>
                 </ListBoxItem>
                 <!-- More navigation options can be added here in the future -->
             </ListBox>
         </Border>
 
-        <!-- Right content area -->
         <Grid Grid.Column="1" Margin="15">
-            <Frame x:Name="ContentFrame" NavigationUIVisibility="Hidden"/>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Border x:Name="ServiceStatusBorder" BorderThickness="1" CornerRadius="{DynamicResource Plugin.Radius.Control}" Padding="12,8" Margin="0,0,0,15"
+                    Style="{DynamicResource Plugin.Status.Stopped}" AutomationProperties.Name="MCP service status">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel AutomationProperties.LiveSetting="Polite">
+                        <TextBlock x:Name="ServiceStatusText" FontWeight="SemiBold" Foreground="{DynamicResource Plugin.Brush.Text.Primary}"/>
+                        <TextBlock x:Name="ServiceStatusDetails" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Plugin.Brush.Text.Secondary}"/>
+                        <TextBlock x:Name="EffectiveSettingsText" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Plugin.Brush.Text.Secondary}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="ServiceStatusPort" Grid.Column="1" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource Plugin.Brush.Text.Secondary}"/>
+                </Grid>
+            </Border>
+            <Frame x:Name="ContentFrame" Grid.Row="1" NavigationUIVisibility="Hidden"/>
         </Grid>
     </Grid>
 </Window>

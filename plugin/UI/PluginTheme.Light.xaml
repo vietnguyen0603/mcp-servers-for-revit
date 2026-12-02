@@ -1,0 +1,69 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Color x:Key="Plugin.Color.White">#FFFFFFFF</Color>
+    <Color x:Key="Plugin.Color.Gray050">#FFF6F8FA</Color>
+    <Color x:Key="Plugin.Color.Gray300">#FFB8C2CC</Color>
+    <Color x:Key="Plugin.Color.Gray700">#FF344054</Color>
+    <Color x:Key="Plugin.Color.Gray900">#FF101828</Color>
+    <Color x:Key="Plugin.Color.Blue500">#FF0B69D4</Color>
+    <Color x:Key="Plugin.Color.Green050">#FFECFDF3</Color>
+    <Color x:Key="Plugin.Color.Green500">#FF067647</Color>
+    <Color x:Key="Plugin.Color.Amber050">#FFFFFAEB</Color>
+    <Color x:Key="Plugin.Color.Amber500">#FFB54708</Color>
+    <Color x:Key="Plugin.Color.Red050">#FFFFF1F0</Color>
+    <Color x:Key="Plugin.Color.Red500">#FFB42318</Color>
+    <SolidColorBrush x:Key="Plugin.Brush.Surface.Canvas" Color="{StaticResource Plugin.Color.White}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Surface.Sunken" Color="{StaticResource Plugin.Color.Gray050}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Text.Primary" Color="{StaticResource Plugin.Color.Gray900}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Text.Secondary" Color="{StaticResource Plugin.Color.Gray700}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Border.Default" Color="{StaticResource Plugin.Color.Gray300}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Status.Connected" Color="{StaticResource Plugin.Color.Green500}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Status.ConnectedSurface" Color="{StaticResource Plugin.Color.Green050}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Status.Warning" Color="{StaticResource Plugin.Color.Amber500}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Status.WarningSurface" Color="{StaticResource Plugin.Color.Amber050}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Status.Critical" Color="{StaticResource Plugin.Color.Red500}"/>
+    <SolidColorBrush x:Key="Plugin.Brush.Status.CriticalSurface" Color="{StaticResource Plugin.Color.Red050}"/>
+    <Thickness x:Key="Plugin.Space.ControlPadding">10,6</Thickness>
+    <CornerRadius x:Key="Plugin.Radius.Control">4</CornerRadius>
+    <Style x:Key="Plugin.FocusVisual" TargetType="Control">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Control">
+                    <Rectangle Margin="-2" Stroke="{DynamicResource Plugin.Brush.Status.Connected}" StrokeThickness="2" SnapsToDevicePixels="True"/>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="Plugin.Button" TargetType="Button">
+        <Setter Property="Padding" Value="{DynamicResource Plugin.Space.ControlPadding}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Plugin.Brush.Text.Primary}"/>
+        <Setter Property="Background" Value="{DynamicResource Plugin.Brush.Surface.Canvas}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Plugin.Brush.Border.Default}"/>
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Plugin.FocusVisual}"/>
+    </Style>
+    <Style x:Key="Plugin.Button.Primary" TargetType="Button" BasedOn="{StaticResource Plugin.Button}">
+        <Setter Property="Foreground" Value="{DynamicResource Plugin.Brush.Surface.Canvas}"/>
+        <Setter Property="Background" Value="{DynamicResource Plugin.Brush.Status.Connected}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Plugin.Brush.Status.Connected}"/>
+    </Style>
+    <Style x:Key="Plugin.List" TargetType="ListBox">
+        <Setter Property="FocusVisualStyle" Value="{StaticResource Plugin.FocusVisual}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Plugin.Brush.Border.Default}"/>
+    </Style>
+    <Style x:Key="Plugin.Status.Stopped" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Plugin.Brush.Surface.Sunken}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Plugin.Brush.Border.Default}"/>
+    </Style>
+    <Style x:Key="Plugin.Status.Listening" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Plugin.Brush.Status.ConnectedSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Plugin.Brush.Status.Connected}"/>
+    </Style>
+    <Style x:Key="Plugin.Status.Warning" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Plugin.Brush.Status.WarningSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Plugin.Brush.Status.Warning}"/>
+    </Style>
+    <Style x:Key="Plugin.Status.Error" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource Plugin.Brush.Status.CriticalSurface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Plugin.Brush.Status.Critical}"/>
+    </Style>
+</ResourceDictionary>

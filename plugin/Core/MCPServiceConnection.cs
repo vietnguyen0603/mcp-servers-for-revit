@@ -18,19 +18,31 @@ namespace revit_mcp_plugin.Core
                 if (service.IsRunning)
                 {
                     service.Stop();
+                    Application.UpdateServiceToggle(false, service.Port);
                     TaskDialog.Show("revitMCP", "Close Server");
                 }
                 else
                 {
                     service.Initialize(commandData.Application);
-                    service.Start();
-                    TaskDialog.Show("revitMCP", "Open Server");
+                    Application.UpdateServiceToggle(false, service.Port);
+                    SocketStartResult result = service.Start();
+                    if (result.Succeeded)
+                    {
+                        Application.UpdateServiceToggle(true, service.Port);
+                        TaskDialog.Show("revitMCP", "Open Server");
+                    }
+                    else
+                    {
+                        TaskDialog.Show("revitMCP", result.ErrorMessage);
+                    }
                 }
 
                 return Result.Succeeded;
             }
             catch (Exception ex)
             {
+                SocketService.Instance.ReportError(ex.Message);
+                TaskDialog.Show("revitMCP", $"Unable to open server: {ex.Message}");
                 message = ex.Message;
                 return Result.Failed;
             }

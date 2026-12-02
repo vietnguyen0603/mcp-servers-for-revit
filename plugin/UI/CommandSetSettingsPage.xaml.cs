@@ -1,5 +1,6 @@
 ﻿using Newtonsoft.Json;
 using revit_mcp_plugin.Configuration;
+using revit_mcp_plugin.Core;
 using revit_mcp_plugin.Utils;
 using System;
 using System.Collections.Generic;
@@ -18,9 +19,12 @@ namespace revit_mcp_plugin.UI
     {
         private ObservableCollection<CommandSet> commandSets;
         private ObservableCollection<CommandConfig> currentCommands;
+        private string pageStatusDetails;
+        private readonly string revitYear;
 
-        public CommandSetSettingsPage()
+        public CommandSetSettingsPage(string revitYear)
         {
+            this.revitYear = revitYear;
             InitializeComponent();
             // Initialize data collections
             commandSets = new ObservableCollection<CommandSet>();
@@ -28,6 +32,7 @@ namespace revit_mcp_plugin.UI
             // Set data bindings
             CommandSetListBox.ItemsSource = commandSets;
             FeaturesListView.ItemsSource = currentCommands;
+            UpdateCommandSource();
             // Load command sets
             LoadCommandSets();
             // Initial state
@@ -189,14 +194,16 @@ namespace revit_mcp_plugin.UI
                 // If no command sets found, display a message
                 if (commandSets.Count == 0)
                 {
-                    MessageBox.Show("No command sets found. Please check if the Commands folder exists and contains valid command sets.",
-                                  "No Command Sets", MessageBoxButton.OK, MessageBoxImage.Information);
+                    SetPageStatus("No command sets found. Check the CommandSet folder.", null, false);
+                }
+                else
+                {
+                    SetPageStatus($"Loaded {commandSets.Count} command set(s).", null, false);
                 }
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Error loading command sets: {ex.Message}", "Error",
-                                MessageBoxButton.OK, MessageBoxImage.Error);
+                SetPageStatus("Unable to load command sets.", ex.ToString(), true);
             }
         }
 
@@ -227,6 +234,7 @@ namespace revit_mcp_plugin.UI
             var selectedIndex = CommandSetListBox.SelectedIndex;
             // Reload command sets
             LoadCommandSets();
+            UpdateCommandSource();
             // Restore selection
             if (selectedIndex >= 0 && selectedIndex < commandSets.Count)
             {
@@ -271,10 +279,11 @@ namespace revit_mcp_plugin.UI
                 string registryFilePath = PathManager.GetCommandRegistryFilePath();
                 // Read the existing registry to preserve full command information
                 Dictionary<string, CommandConfig> existingCommandsDict = new Dictionary<string, CommandConfig>();
+                CommandRegistryJson existingRegistry = null;
                 if (File.Exists(registryFilePath))
                 {
                     string registryJson = File.ReadAllText(registryFilePath);
-                    var existingRegistry = JsonConvert.DeserializeObject<CommandRegistryJson>(registryJson);
+                    existingRegistry = JsonConvert.DeserializeObject<CommandRegistryJson>(registryJson);
                     if (existingRegistry?.Commands != null)
                     {
                         foreach (var cmd in existingRegistry.Commands)
@@ -286,6 +295,7 @@ namespace revit_mcp_plugin.UI
                 // Create a new registry object
                 CommandRegistryJson registry = new CommandRegistryJson();
                 registry.Commands = new List<CommandConfig>();
+                registry.Settings = existingRegistry?.Settings ?? new ServiceSettings();
                 // Collect all enabled commands
                 foreach (var commandSet in commandSets)
                 {
@@ -339,28 +349,15 @@ namespace revit_mcp_plugin.UI
                         }
                     }
                 }
-                // Build a summary for display
-                string enabledFeaturesText = "";
                 int enabledCount = registry.Commands.Count;
-                foreach (var command in registry.Commands)
-                {
-                    string commandSetName = commandSets
-                        .FirstOrDefault(cs => cs.Commands.Any(c => c.CommandName == command.CommandName))?.Name ?? "Unknown";
-                    string versions = command.SupportedRevitVersions != null && command.SupportedRevitVersions.Any()
-                        ? $" (Revit {string.Join(", ", command.SupportedRevitVersions)})"
-                        : "";
-                    enabledFeaturesText += $"• {commandSetName}: {command.CommandName}\n";
-                }
-                // Serialize and save to file
                 string json = JsonConvert.SerializeObject(registry, Formatting.Indented);
                 File.WriteAllText(registryFilePath, json);
-                MessageBox.Show($"Command set settings successfully saved!\n\nEnabled {enabledCount} commands:\n{enabledFeaturesText}",
-                              "Settings Saved", MessageBoxButton.OK, MessageBoxImage.Information);
+                SetPageStatus($"Saved {DateTime.Now:HH:mm} · {enabledCount} commands enabled", null, false);
+                SaveButton.Focus();
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Error saving settings: {ex.Message}", "Error",
-                              MessageBoxButton.OK, MessageBoxImage.Error);
+                SetPageStatus("Unable to save command selection.", ex.ToString(), true);
             }
         }
 
@@ -372,8 +369,81 @@ namespace revit_mcp_plugin.UI
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"Error opening Commands folder: {ex.Message}", "Error",
-                              MessageBoxButton.OK, MessageBoxImage.Error);
+                SetPageStatus("Unable to open the CommandSet folder.", ex.ToString(), true);
+            }
+        }
+
+        private void UpdateCommandSource()
+        {
+            try
+            {
+                var updater = new CommandSetUpdater(
+                    PathManager.GetAppDataDirectoryPath(),
+                    PathManager.GetCommandsDirectoryPath(),
+                    _ => { });
+                var source = updater.GetSource(revitYear);
+                if (source.IsManaged)
+                {
+                    CommandSourceText.Text = $"Managed by {source.ServerUrl} · version {source.Version} · applies next Revit session · Using installed version";
+                    CommandSourceBorder.Style = (Style)FindResource("Plugin.Status.Warning");
+                    SaveButton.IsEnabled = false;
+                    SelectAllButton.IsEnabled = false;
+                    UnselectAllButton.IsEnabled = false;
+                    FeaturesListView.IsEnabled = false;
+                }
+                else if (!string.IsNullOrEmpty(source.ServerUrl))
+                {
+                    CommandSourceText.Text = "Using local selection";
+                    CommandSourceBorder.Style = (Style)FindResource("Plugin.Status.Warning");
+                    SetCommandSelectionEnabled(true);
+                }
+                else
+                {
+                    CommandSourceText.Text = "Local selection";
+                    CommandSourceBorder.Style = (Style)FindResource("Plugin.Status.Stopped");
+                    SetCommandSelectionEnabled(true);
+                }
+            }
+            catch (Exception ex)
+            {
+                CommandSourceText.Text = "Using local selection";
+                SetPageStatus("Unable to determine command source.", ex.ToString(), true);
+            }
+        }
+
+        private void SetCommandSelectionEnabled(bool isEnabled)
+        {
+            SaveButton.IsEnabled = isEnabled;
+            SelectAllButton.IsEnabled = isEnabled;
+            UnselectAllButton.IsEnabled = isEnabled;
+            FeaturesListView.IsEnabled = isEnabled;
+        }
+
+        private void SetPageStatus(string message, string details, bool isError)
+        {
+            pageStatusDetails = details;
+            PageStatusText.Text = message;
+            PageStatusBorder.Visibility = Visibility.Visible;
+            PageStatusBorder.Style = (Style)FindResource(isError ? "Plugin.Status.Error" : "Plugin.Status.Stopped");
+            CopyDetailsButton.Visibility = isError ? Visibility.Visible : Visibility.Collapsed;
+            OpenLogButton.Visibility = isError ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void CopyDetailsButton_Click(object sender, RoutedEventArgs e)
+        {
+            if (!string.IsNullOrEmpty(pageStatusDetails))
+                Clipboard.SetText(pageStatusDetails);
+        }
+
+        private void OpenLogButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                Process.Start("explorer.exe", PathManager.GetLogsDirectoryPath());
+            }
+            catch (Exception ex)
+            {
+                SetPageStatus("Unable to open the MCP log.", ex.ToString(), true);
             }
         }
     }
@@ -389,6 +459,7 @@ namespace revit_mcp_plugin.UI
     public class CommandRegistryJson
     {
         public List<CommandConfig> Commands { get; set; } = new List<CommandConfig>();
+        public ServiceSettings Settings { get; set; } = new ServiceSettings();
     }
 
     public class CommandJson

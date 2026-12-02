@@ -9,18 +9,20 @@ namespace revit_mcp_plugin.Core
 {
     public class Application : IExternalApplication
     {
+        private static PushButton _serviceToggle;
+
         public Result OnStartup(UIControlledApplication application)
         {
             RibbonPanel mcpPanel = application.CreateRibbonPanel("Revit MCP Plugin");
 
-            PushButtonData pushButtonData = new PushButtonData("ID_EXCMD_TOGGLE_REVIT_MCP", "Revit MCP\r\n Switch",
+            PushButtonData pushButtonData = new PushButtonData("ID_EXCMD_TOGGLE_REVIT_MCP", "Start MCP\r\nServer",
                 Assembly.GetExecutingAssembly().Location, "revit_mcp_plugin.Core.MCPServiceConnection");
-            pushButtonData.ToolTip = "Open / Close mcp server";
+            pushButtonData.ToolTip = "Start MCP Server on port 8080.";
             // Enabled on the start page too, so open_document can open the first model.
             pushButtonData.AvailabilityClassName = typeof(AlwaysAvailable).FullName;
             pushButtonData.Image = new BitmapImage(new Uri("/RevitMCPPlugin;component/Core/Ressources/icon-16.png", UriKind.RelativeOrAbsolute));
             pushButtonData.LargeImage = new BitmapImage(new Uri("/RevitMCPPlugin;component/Core/Ressources/icon-32.png", UriKind.RelativeOrAbsolute));
-            mcpPanel.AddItem(pushButtonData);
+            _serviceToggle = mcpPanel.AddItem(pushButtonData) as PushButton;
 
             PushButtonData mcp_settings_pushButtonData = new PushButtonData("ID_EXCMD_MCP_SETTINGS", "Settings",
                 Assembly.GetExecutingAssembly().Location, "revit_mcp_plugin.Core.Settings");
@@ -35,6 +37,17 @@ namespace revit_mcp_plugin.Core
             FailureGuard.Register(application.ControlledApplication, new Utils.Logger());
 
             return Result.Succeeded;
+        }
+
+        internal static void UpdateServiceToggle(bool isRunning, int port)
+        {
+            if (_serviceToggle == null)
+                return;
+
+            _serviceToggle.ItemText = isRunning ? "Stop MCP\r\nServer" : "Start MCP\r\nServer";
+            _serviceToggle.ToolTip = isRunning
+                ? $"Stop MCP Server listening on 0.0.0.0:{port}."
+                : $"Start MCP Server on port {port}.";
         }
 
         public Result OnShutdown(UIControlledApplication application)
