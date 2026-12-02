@@ -26,6 +26,23 @@ namespace revit_mcp_plugin.UI
             }
         }
 
+        public static PluginToast ShowSticky(string message, PluginToastKind kind)
+        {
+            try
+            {
+                var toast = new PluginToast(message, kind, true);
+                IntPtr owner = Process.GetCurrentProcess().MainWindowHandle;
+                _ = new WindowInteropHelper(toast) { Owner = owner };
+                PositionToast(toast, owner);
+                toast.Show();
+                return toast;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private static void PositionToast(PluginToast toast, IntPtr owner)
         {
             if (owner == IntPtr.Zero || !GetWindowRect(owner, out Rect bounds))

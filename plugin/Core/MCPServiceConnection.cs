@@ -11,6 +11,7 @@ namespace revit_mcp_plugin.Core
     {
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
         {
+            PluginToast sticky = null;
             try
             {
                 // Obtain socket service.
@@ -24,9 +25,12 @@ namespace revit_mcp_plugin.Core
                 }
                 else
                 {
+                    sticky = ToastNotifier.ShowSticky("Starting MCP server…", PluginToastKind.Info);
                     service.Initialize(commandData.Application);
                     Application.UpdateServiceToggle(false, service.Port);
                     SocketStartResult result = service.Start();
+                    CloseToast(sticky);
+                    sticky = null;
                     if (result.Succeeded)
                     {
                         Application.UpdateServiceToggle(true, service.Port);
@@ -42,9 +46,24 @@ namespace revit_mcp_plugin.Core
             }
             catch (Exception ex)
             {
+                CloseToast(sticky);
                 SocketService.Instance.ReportError(ex.Message);
                 ToastNotifier.Show($"Unable to open server: {ex.Message}", PluginToastKind.Error);
                 return Result.Succeeded;
+            }
+        }
+
+        private static void CloseToast(PluginToast toast)
+        {
+            if (toast == null)
+                return;
+
+            try
+            {
+                toast.Close();
+            }
+            catch
+            {
             }
         }
     }

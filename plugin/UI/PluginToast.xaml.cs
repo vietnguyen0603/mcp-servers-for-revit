@@ -18,16 +18,20 @@ namespace revit_mcp_plugin.UI
     {
         private readonly DispatcherTimer dismissTimer;
 
-        public PluginToast(string message, PluginToastKind kind)
+        public PluginToast(string message, PluginToastKind kind, bool sticky = false)
         {
             InitializeComponent();
             MessageTextBlock.Text = message ?? string.Empty;
             AccentBorder.Background = FindResource(GetAccentBrushKey(kind)) as Brush;
 
+            Closed += PluginToast_Closed;
+
+            if (sticky)
+                return;
+
             dismissTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(4500) };
             dismissTimer.Tick += DismissTimer_Tick;
             ContentRendered += PluginToast_ContentRendered;
-            Closed += PluginToast_Closed;
         }
 
         private static string GetAccentBrushKey(PluginToastKind kind)
@@ -60,8 +64,11 @@ namespace revit_mcp_plugin.UI
 
         private void PluginToast_Closed(object sender, EventArgs e)
         {
-            dismissTimer.Stop();
-            dismissTimer.Tick -= DismissTimer_Tick;
+            if (dismissTimer != null)
+            {
+                dismissTimer.Stop();
+                dismissTimer.Tick -= DismissTimer_Tick;
+            }
             ContentRendered -= PluginToast_ContentRendered;
             Closed -= PluginToast_Closed;
         }
