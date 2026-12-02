@@ -22,8 +22,10 @@ namespace RevitMCPCommandSet.Services.Views
                 throw new ArgumentException("Only .pdf files are supported.");
             if (!System.IO.File.Exists(path))
                 throw new ArgumentException($"File not found: {path}");
+#if !REVIT2024_OR_GREATER
             if (!OptionalFunctionalityUtils.IsPDFImportAvailable())
                 throw new ArgumentException("PDF import is unavailable in this Revit installation; a PDF import add-in or module may be missing.");
+#endif
 
             var viewId = DocumentationUtils.ReadId(parameters, "viewId");
             var view = DocumentationUtils.GetElement<View>(doc, viewId);
