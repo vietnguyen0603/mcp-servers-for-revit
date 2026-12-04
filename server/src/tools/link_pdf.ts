@@ -15,9 +15,10 @@ export const linkPdfShape = {
   page: z.number().int().min(1).max(10000).optional().default(1),
   location: z
     .object({
-      x: z.number().finite(),
-      y: z.number().finite(),
+      x: z.number().finite().describe("Model X coordinate in millimetres"),
+      y: z.number().finite().describe("Model Y coordinate in millimetres"),
     })
+    .strict()
     .optional(),
   placementPoint: z.enum(["topLeft", "center", "topRight", "bottomLeft", "bottomRight"]).optional().default("center"),
 };
@@ -32,7 +33,7 @@ export function linkPdfProblem(_args: LinkPdfArgs): string | null {
 export function registerLinkPdfTool(server: McpServer) {
   server.tool(
     "link_pdf",
-    "Link or import a PDF file into a Revit view (image underlay) with page/placement options. Requires the Revit PDF import add-in; reads the page, places it at the given location with the chosen placement point. Returns the imageTypeId, imageInstanceId, viewId, page, mode, width/height mm.",
+    "Link or import a PDF file into a Revit view (image underlay) with page/placement options. Requires the Revit PDF import add-in; reads the page, places it at the given location in model millimetres with the chosen placement point. Returns the imageTypeId, imageInstanceId, viewId, page, mode, width/height mm.",
     linkPdfShape,
     async (args) => {
       const problem = linkPdfProblem(args);

@@ -67,6 +67,10 @@ By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for
 
 ## Supported Tools
 
+## Units
+
+Geometry and quantity inputs and outputs named `*Mm`, or described as lengths, coordinates, elevations, or offsets in a tool schema, use millimetres. This MCP wire contract is independent of project display units. Revit command handlers convert these values to and from Revit internal feet; clients must not send internal feet. Tools that intentionally use a Revit display format identify that exception in their own schema.
+
 | Tool | Catalog | Description |
 | ---- | ------- | ----------- |
 | `get_current_view_info` | core | Get current active view info |
