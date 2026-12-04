@@ -55,10 +55,8 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
             {
                 return new Result(Bounds.Empty, 0, 0, solid.Faces.Size, solid.Edges.Size);
             }
-            var (minX, minY, maxX, maxY) = RegisterUnitConverter.ToPlanMm(box);
+            var (minX, minY, minZ, maxX, maxY, maxZ) = RegisterUnitConverter.ToBoundsMm(box);
             var bounds = new Bounds(minX, minY, maxX, maxY);
-            var minZ = RegisterUnitConverter.MmFromFeet(box.Min.Z);
-            var maxZ = RegisterUnitConverter.MmFromFeet(box.Max.Z);
             return new Result(bounds, Math.Min(minZ, maxZ), Math.Max(minZ, maxZ),
                 solid.Faces.Size, solid.Edges.Size);
         }

@@ -47,8 +47,10 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
         /// <summary>
         ///     Convert a Revit curve to an <see cref="ICurve2"/>. Lines and
         ///     arcs are supported; everything else is flagged unsupported.
+        ///     For linked elements pass <paramref name="linkTransform"/> so
+        ///     endpoints are mapped into host-project space before conversion.
         /// </summary>
-        public static Result ToCurve2(Curve revitCurve)
+        public static Result ToCurve2(Curve revitCurve, Transform linkTransform = null)
         {
             if (revitCurve == null)
             {
@@ -58,30 +60,30 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
             switch (revitCurve)
             {
                 case Line line:
-                    return FromLine(line);
+                    return FromLine(line, linkTransform);
                 case Arc arc:
-                    return FromArc(arc);
+                    return FromArc(arc, linkTransform);
                 case Ellipse ellipse when Math.Abs(ellipse.RadiusX - ellipse.RadiusY) <= 1e-6:
-                    return FromCircularEllipse(ellipse);
+                    return FromCircularEllipse(ellipse, linkTransform);
                 default:
                     return new Result(null, false, true,
                         $"unsupported_curve_kind:{revitCurve.GetType().Name}");
             }
         }
 
-        private static Result FromLine(Line line)
+        private static Result FromLine(Line line, Transform linkTransform = null)
         {
-            var (sx, sy, _) = RegisterUnitConverter.ToPlanMm(line.GetEndPoint(0));
-            var (ex, ey, _) = RegisterUnitConverter.ToPlanMm(line.GetEndPoint(1));
+            var (sx, sy, _) = RegisterUnitConverter.ToPlanMmWithLink(line.GetEndPoint(0), linkTransform);
+            var (ex, ey, _) = RegisterUnitConverter.ToPlanMmWithLink(line.GetEndPoint(1), linkTransform);
             var seg = new RSegment(new Point2(sx, sy), new Point2(ex, ey));
             return new Result(seg, false, false, null);
         }
 
-        private static Result FromArc(Arc arc)
+        private static Result FromArc(Arc arc, Transform linkTransform = null)
         {
-            var (cx, cy, _) = RegisterUnitConverter.ToPlanMm(arc.Center);
-            var (sx, sy, _) = RegisterUnitConverter.ToPlanMm(arc.GetEndPoint(0));
-            var (ex, ey, _) = RegisterUnitConverter.ToPlanMm(arc.GetEndPoint(1));
+            var (cx, cy, _) = RegisterUnitConverter.ToPlanMmWithLink(arc.Center, linkTransform);
+            var (sx, sy, _) = RegisterUnitConverter.ToPlanMmWithLink(arc.GetEndPoint(0), linkTransform);
+            var (ex, ey, _) = RegisterUnitConverter.ToPlanMmWithLink(arc.GetEndPoint(1), linkTransform);
             bool fullCircle = arc.IsClosed
                               && sx == ex && sy == ey;
             var radiusMm = RegisterUnitConverter.MmFromFeet(arc.Radius);
@@ -94,20 +96,19 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
             return new Result(curve2, fullCircle, false, null);
         }
 
-        private static Result FromCircularEllipse(Ellipse ellipse)
+        private static Result FromCircularEllipse(Ellipse ellipse, Transform linkTransform = null)
         {
             // Approximate as a full-circle arc. Plan projection is required
             // because ellipse axes live in 3D.
-            var centre = ellipse.Center;
             var xRadius = RegisterUnitConverter.MmFromFeet(ellipse.RadiusX);
             var yRadius = RegisterUnitConverter.MmFromFeet(ellipse.RadiusY);
             if (Math.Abs(xRadius - yRadius) > 1e-6)
             {
                 return new Result(null, false, true, "ellipse_axes_mismatch");
             }
-            var (cx, cy, _) = RegisterUnitConverter.ToPlanMm(centre);
+            var (cx, cy, _) = RegisterUnitConverter.ToPlanMmWithLink(ellipse.Center, linkTransform);
             var sample = ellipse.GetEndPoint(0);
-            var (sx, sy, _) = RegisterUnitConverter.ToPlanMm(sample);
+            var (sx, sy, _) = RegisterUnitConverter.ToPlanMmWithLink(sample, linkTransform);
             var curve = new ArcCurve2(
                 new Point2(sx, sy),
                 new Point2(sx, sy),
@@ -118,16 +119,16 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
         }
 
         /// <summary>
-        ///     Project the curve to plan and convert to millimetres in one
-        ///     step. The resulting curve is suitable for serialisation as
-        ///     <see cref="BeamLocationCurveDto"/> or as a grid's plan geometry.
+        ///     Project the curve to plan and convert to millimetres. For
+        ///     linked elements pass <paramref name="linkTransform"/> so
+        ///     endpoints are mapped into host-project space.
         /// </summary>
         public static (PlanarPoint start, PlanarPoint end, double lengthMm, double zStartMm, double zEndMm)
-            ToPlanMeasurementsMm(Curve revitCurve)
+            ToPlanMeasurementsMm(Curve revitCurve, Transform linkTransform = null)
         {
             if (revitCurve == null) throw new ArgumentNullException(nameof(revitCurve));
-            var (sx, sy, sz0) = RegisterUnitConverter.ToPlanMm(revitCurve.GetEndPoint(0));
-            var (ex, ey, ez1) = RegisterUnitConverter.ToPlanMm(revitCurve.GetEndPoint(1));
+            var (sx, sy, sz0) = RegisterUnitConverter.ToPlanMmWithLink(revitCurve.GetEndPoint(0), linkTransform);
+            var (ex, ey, ez1) = RegisterUnitConverter.ToPlanMmWithLink(revitCurve.GetEndPoint(1), linkTransform);
             double length = RegisterUnitConverter.MmFromFeet(revitCurve.Length);
             return (
                 new PlanarPoint(sx, sy),

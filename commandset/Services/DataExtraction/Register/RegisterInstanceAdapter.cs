@@ -48,15 +48,15 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
 
         /// <summary>
         ///     Probe the instance for its transform, location curve, and
-        ///     planar bounds. The location curve is null when the instance
-        ///     has no <see cref="LocationCurve"/> (e.g. a point-based family).
+        ///     planar bounds. For linked elements pass <paramref name="linkTransform"/>
+        ///     to map the bounding box into host-project coordinates.
         /// </summary>
-        public static ProbeResult Probe(Element element)
+        public static ProbeResult Probe(Element element, Transform linkTransform = null)
         {
             if (element == null) throw new ArgumentNullException(nameof(element));
             var transform = TryGetTransform(element);
             var curve = TryGetLocationCurve(element);
-            var bounds = TryGetPlanarBounds(element);
+            var bounds = TryGetPlanarBounds(element, linkTransform);
             return new ProbeResult(transform, curve, bounds.Bounds, bounds.MinZmm, bounds.MaxZmm);
         }
 
@@ -94,20 +94,19 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
         }
 
         /// <summary>
-        ///     Project the element's geometry bounding box to plan. The
-        ///     result is in millimetres with an empty bounds box when the
-        ///     element has no geometry (e.g. some nested instances).
+        ///     Project the element's geometry bounding box to plan. For
+        ///     linked elements pass <paramref name="linkTransform"/> so the
+        ///     result is in host-project coordinates. The result is in
+        ///     millimetres; empty bounds when the element has no geometry.
         /// </summary>
-        public static (Bounds Bounds, double MinZmm, double MaxZmm) TryGetPlanarBounds(Element element)
+        public static (Bounds Bounds, double MinZmm, double MaxZmm) TryGetPlanarBounds(Element element, Transform linkTransform = null)
         {
             if (element == null) throw new ArgumentNullException(nameof(element));
             try
             {
                 var bbox = element.get_BoundingBox(null);
                 if (bbox == null) return (Bounds.Empty, 0, 0);
-                var (minX, minY, maxX, maxY) = RegisterUnitConverter.ToPlanMm(bbox);
-                var minZ = RegisterUnitConverter.MmFromFeet(bbox.Min.Z);
-                var maxZ = RegisterUnitConverter.MmFromFeet(bbox.Max.Z);
+                var (minX, minY, minZ, maxX, maxY, maxZ) = RegisterUnitConverter.ToBoundsMm(bbox, linkTransform);
                 return (new Bounds(minX, minY, maxX, maxY), minZ, maxZ);
             }
             catch (InvalidOperationException)

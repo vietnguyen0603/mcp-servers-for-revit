@@ -218,7 +218,10 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
                 if (identity.Element is not Wall wall) continue;
                 try
                 {
-                    var leg = WallGeometryProbe.ExtractLeg(wall, tolerances.SnapMm);
+                    var effectiveTransform = ComposeEffectiveTransform(
+                        coordinateContext.SharedTransform,
+                        identity.LinkContext?.TotalTransform);
+                    var leg = WallGeometryProbe.ExtractLeg(wall, tolerances.SnapMm, effectiveTransform);
                     var resolution = new WallLegResolution(
                         leg, identity.UniqueId, identity.ElementId)
                     {
@@ -240,7 +243,8 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
                 tolerances,
                 gridAssociator.Registry,
                 parameterMap,
-                grouper);
+                grouper,
+                coordinateContext);
 
             // 7. Build the page records.
             var buildResult = builder.BuildPage(
@@ -377,6 +381,13 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
             {
                 return null;
             }
+        }
+
+        private static Transform ComposeEffectiveTransform(Transform outer, Transform inner)
+        {
+            if (outer == null) return inner;
+            if (inner == null) return outer;
+            return outer.Multiply(inner);
         }
     }
 }

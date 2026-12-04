@@ -22,7 +22,12 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
         ///     location line (e.g. in-place mass walls or curtain walls
         ///     whose base is non-linear).
         /// </summary>
-        public static WallLeg ExtractLeg(Wall wall, double snapMm)
+        /// <param name="linkTransform">
+        ///     For linked walls, the <see cref="RevitLinkInstance.GetTotalTransform"/>
+        ///     that maps link-document coordinates to host-project coordinates.
+        ///     Pass null for host-document walls.
+        /// </param>
+        public static WallLeg ExtractLeg(Wall wall, double snapMm, Transform linkTransform = null)
         {
             if (wall == null) throw new ArgumentNullException(nameof(wall));
             var location = wall.Location as LocationCurve;
@@ -31,7 +36,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
                 throw new InvalidOperationException("wall_has_no_location_curve");
             }
 
-            var centreline = ConvertCurveToSegment(location.Curve, snapMm);
+            var centreline = ConvertCurveToSegment(location.Curve, snapMm, linkTransform);
             double thicknessMm = ReadThicknessMm(wall);
             var mark = wall.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? string.Empty;
 
@@ -43,33 +48,26 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
                 shape: WallShape.Unknown);
         }
 
-        private static GSegment ConvertCurveToSegment(Curve curve, double snapMm)
+        private static GSegment ConvertCurveToSegment(Curve curve, double snapMm, Transform linkTransform = null)
         {
             switch (curve)
             {
                 case Line line:
                 {
-                    var (sx, sy, _) = RegisterUnitConverter.ToPlanMm(line.GetEndPoint(0));
-                    var (ex, ey, _) = RegisterUnitConverter.ToPlanMm(line.GetEndPoint(1));
+                    var (sx, sy, _) = RegisterUnitConverter.ToPlanMmWithLink(line.GetEndPoint(0), linkTransform);
+                    var (ex, ey, _) = RegisterUnitConverter.ToPlanMmWithLink(line.GetEndPoint(1), linkTransform);
                     return new GSegment(new Point2(sx, sy), new Point2(ex, ey));
                 }
                 case Arc arc:
                 {
-                    // For now we approximate an arc wall as a chord; the
-                    // topology pass still detects single-leg plans as
-                    // Planar and the builder emits the centreline so a
-                    // future curved-wall pass can refine the shape.
-                    var (sx, sy, _) = RegisterUnitConverter.ToPlanMm(arc.GetEndPoint(0));
-                    var (ex, ey, _) = RegisterUnitConverter.ToPlanMm(arc.GetEndPoint(1));
+                    var (sx, sy, _) = RegisterUnitConverter.ToPlanMmWithLink(arc.GetEndPoint(0), linkTransform);
+                    var (ex, ey, _) = RegisterUnitConverter.ToPlanMmWithLink(arc.GetEndPoint(1), linkTransform);
                     return new GSegment(new Point2(sx, sy), new Point2(ex, ey));
                 }
                 default:
                 {
-                    // NURBS / hermite / etc: fall back to endpoints so the
-                    // row still ships with a coarse centreline. The
-                    // caller flags this with a warning.
-                    var (sx, sy, _) = RegisterUnitConverter.ToPlanMm(curve.GetEndPoint(0));
-                    var (ex, ey, _) = RegisterUnitConverter.ToPlanMm(curve.GetEndPoint(1));
+                    var (sx, sy, _) = RegisterUnitConverter.ToPlanMmWithLink(curve.GetEndPoint(0), linkTransform);
+                    var (ex, ey, _) = RegisterUnitConverter.ToPlanMmWithLink(curve.GetEndPoint(1), linkTransform);
                     return new GSegment(new Point2(sx, sy), new Point2(ex, ey));
                 }
             }

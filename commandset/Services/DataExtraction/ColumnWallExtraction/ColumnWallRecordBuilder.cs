@@ -43,6 +43,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
         private readonly GridRegistry _gridRegistry;
         private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _parameterMap;
         private readonly ColumnWallGrouper _grouper;
+        private readonly RegisterCoordinateContext _coordinateContext;
 
         /// <summary>
         ///     Snapshot produced by the builder for the supplied page of
@@ -73,13 +74,15 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
             ToleranceSettings tolerance,
             GridRegistry gridRegistry,
             IReadOnlyDictionary<string, IReadOnlyList<string>> parameterMap,
-            ColumnWallGrouper grouper)
+            ColumnWallGrouper grouper,
+            RegisterCoordinateContext coordinateContext = null)
         {
             _tolerance = tolerance;
             _gridRegistry = gridRegistry ?? throw new ArgumentNullException(nameof(gridRegistry));
             _parameterMap = parameterMap;
             _grouper = grouper ?? throw new ArgumentNullException(nameof(grouper));
             _finder = new NearestGridFinder(tolerance);
+            _coordinateContext = coordinateContext;
         }
 
         /// <summary>
@@ -143,6 +146,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
             List<WarningEntry> warnings)
         {
             var element = identity.Element;
+            var linkTransform = identity.LinkContext?.TotalTransform;
             var lookup = new ParameterLookup(element, _parameterMap);
 
             var record = new ColumnWallRecord
@@ -162,10 +166,10 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
             {
                 case ColumnWallCollector.ElementKind.StructuralColumn:
                 case ColumnWallCollector.ElementKind.ArchitecturalColumn:
-                    BuildColumnRecord(identity, record, warnings);
+                    BuildColumnRecord(identity, record, warnings, linkTransform);
                     break;
                 case ColumnWallCollector.ElementKind.WallLeg:
-                    BuildWallLegRecord(identity, record, groupResult, wallLegsByUniqueId, warnings);
+                    BuildWallLegRecord(identity, record, groupResult, wallLegsByUniqueId, warnings, linkTransform);
                     break;
             }
 
@@ -265,13 +269,15 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
         private void BuildColumnRecord(
             ColumnWallCollector.ColumnWallIdentity identity,
             ColumnWallRecord record,
-            List<WarningEntry> warnings)
+            List<WarningEntry> warnings,
+            Transform linkTransform = null)
         {
             var element = identity.Element;
             record.RecordKind = ColumnWallRecordKind.Column;
 
-            var probe = RegisterInstanceAdapter.Probe(element);
-            var (bounds, minZmm, maxZmm) = RegisterInstanceAdapter.TryGetPlanarBounds(element);
+            var effectiveTransform = ComposeEffectiveTransform(_coordinateContext?.SharedTransform, linkTransform);
+            var probe = RegisterInstanceAdapter.Probe(element, effectiveTransform);
+            var (bounds, minZmm, maxZmm) = RegisterInstanceAdapter.TryGetPlanarBounds(element, effectiveTransform);
 
             // Plan footprint / extents / centre.
             if (!bounds.IsEmpty)
@@ -313,7 +319,8 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
             ColumnWallRecord record,
             ColumnWallGrouper.Result groupResult,
             IReadOnlyDictionary<string, WallLegResolution> wallLegsByUniqueId,
-            List<WarningEntry> warnings)
+            List<WarningEntry> warnings,
+            Transform linkTransform = null)
         {
             var element = identity.Element;
             record.RecordKind = ColumnWallRecordKind.WallLeg;
@@ -332,7 +339,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
                 try
                 {
                     wallLeg = element is Wall wall
-                        ? WallGeometryProbe.ExtractLeg(wall, _tolerance.SnapMm)
+                        ? WallGeometryProbe.ExtractLeg(wall, _tolerance.SnapMm, linkTransform)
                         : null;
                 }
                 catch (InvalidOperationException ex)
@@ -349,7 +356,8 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
             {
                 // Surface a degenerate planar record so the row still ships
                 // with explicit warnings instead of being dropped.
-                var (bounds, _, _) = RegisterInstanceAdapter.TryGetPlanarBounds(element);
+                var effectiveFallbackTransform = ComposeEffectiveTransform(_coordinateContext?.SharedTransform, linkTransform);
+                var (bounds, _, _) = RegisterInstanceAdapter.TryGetPlanarBounds(element, effectiveFallbackTransform);
                 if (!bounds.IsEmpty)
                 {
                     record.ExtentsMm = new BoundingBox2D
@@ -521,6 +529,18 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
         private static string BuildIdentityLookupKey(IdentityKey key)
         {
             return key.DocumentKey + "|" + key.ElementKey;
+        }
+
+        /// <summary>
+        ///     Compose an effective transform: <paramref name="inner"/> (link→host)
+        ///     is applied first, <paramref name="outer"/> (host→shared) second.
+        ///     Either may be null (identity).
+        /// </summary>
+        private static Transform ComposeEffectiveTransform(Transform outer, Transform inner)
+        {
+            if (outer == null) return inner;
+            if (inner == null) return outer;
+            return outer.Multiply(inner);
         }
     }
 }

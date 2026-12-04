@@ -256,7 +256,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
             BeamSupportResolver resolver,
             List<WarningEntry> warnings)
         {
-            void IndexCategory(Document document, BuiltInCategory category, GeometrySupportCategory mapped)
+            void IndexCategory(Document document, BuiltInCategory category, GeometrySupportCategory mapped, Transform linkTransform)
             {
                 var elements = new FilteredElementCollector(document).OfCategory(category);
                 foreach (var elem in elements)
@@ -267,13 +267,28 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
                         var bbox = elem.get_BoundingBox(null);
                         if (bbox == null) continue;
                         var (minX, minY, maxX, maxY) = RegisterUnitConverter.ToPlanMm(bbox);
-                        var bounds = new Bounds(minX, minY, maxX, maxY);
-                        resolver.AddCandidate(
-                            ElementIdAlias.GetValue(elem.Id),
-                            mapped,
-                            bounds,
-                            elem.UniqueId,
-                            TryReadMark(elem));
+                        // For linked elements recompute with the link transform composed in.
+                        if (linkTransform != null)
+                        {
+                            var (lMinX, lMinY, _, lMaxX, lMaxY, _) = RegisterUnitConverter.ToBoundsMm(bbox, linkTransform);
+                            var bounds2 = new Bounds(lMinX, lMinY, lMaxX, lMaxY);
+                            resolver.AddCandidate(
+                                ElementIdAlias.GetValue(elem.Id),
+                                mapped,
+                                bounds2,
+                                elem.UniqueId,
+                                TryReadMark(elem));
+                        }
+                        else
+                        {
+                            var bounds = new Bounds(minX, minY, maxX, maxY);
+                            resolver.AddCandidate(
+                                ElementIdAlias.GetValue(elem.Id),
+                                mapped,
+                                bounds,
+                                elem.UniqueId,
+                                TryReadMark(elem));
+                        }
                     }
                     catch (InvalidOperationException)
                     {
@@ -282,10 +297,10 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
                 }
             }
 
-            IndexCategory(host, BuiltInCategory.OST_Walls, GeometrySupportCategory.Wall);
-            IndexCategory(host, BuiltInCategory.OST_StructuralColumns, GeometrySupportCategory.Column);
-            IndexCategory(host, BuiltInCategory.OST_Columns, GeometrySupportCategory.Column);
-            IndexCategory(host, BuiltInCategory.OST_StructuralFraming, GeometrySupportCategory.Beam);
+            IndexCategory(host, BuiltInCategory.OST_Walls, GeometrySupportCategory.Wall, null);
+            IndexCategory(host, BuiltInCategory.OST_StructuralColumns, GeometrySupportCategory.Column, null);
+            IndexCategory(host, BuiltInCategory.OST_Columns, GeometrySupportCategory.Column, null);
+            IndexCategory(host, BuiltInCategory.OST_StructuralFraming, GeometrySupportCategory.Beam, null);
 
             if (includeLinkedModels)
             {
@@ -294,10 +309,10 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
                 {
                     try
                     {
-                        IndexCategory(link.LinkDocument, BuiltInCategory.OST_Walls, GeometrySupportCategory.Wall);
-                        IndexCategory(link.LinkDocument, BuiltInCategory.OST_StructuralColumns, GeometrySupportCategory.Column);
-                        IndexCategory(link.LinkDocument, BuiltInCategory.OST_Columns, GeometrySupportCategory.Column);
-                        IndexCategory(link.LinkDocument, BuiltInCategory.OST_StructuralFraming, GeometrySupportCategory.Beam);
+                        IndexCategory(link.LinkDocument, BuiltInCategory.OST_Walls, GeometrySupportCategory.Wall, link.TotalTransform);
+                        IndexCategory(link.LinkDocument, BuiltInCategory.OST_StructuralColumns, GeometrySupportCategory.Column, link.TotalTransform);
+                        IndexCategory(link.LinkDocument, BuiltInCategory.OST_Columns, GeometrySupportCategory.Column, link.TotalTransform);
+                        IndexCategory(link.LinkDocument, BuiltInCategory.OST_StructuralFraming, GeometrySupportCategory.Beam, link.TotalTransform);
                     }
                     catch (InvalidOperationException ex)
                     {

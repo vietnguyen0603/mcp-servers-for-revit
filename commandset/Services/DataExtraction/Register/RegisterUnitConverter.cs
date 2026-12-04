@@ -61,12 +61,71 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
         public static (double MinXmm, double MinYmm, double MaxXmm, double MaxYmm)
             ToPlanMm(BoundingBoxXYZ box)
         {
-            if (box == null) throw new ArgumentNullException(nameof(box));
+            var bounds = ToBoundsMm(box);
             return (
-                MmFromFeet(box.Min.X),
-                MmFromFeet(box.Min.Y),
-                MmFromFeet(box.Max.X),
-                MmFromFeet(box.Max.Y));
+                bounds.MinXmm,
+                bounds.MinYmm,
+                bounds.MaxXmm,
+                bounds.MaxYmm);
+        }
+
+        /// <summary>
+        ///     Convert a Revit bounding box to 3-D bounds in millimetres.
+        ///     When <paramref name="linkTransform"/> is supplied (linked
+        ///     elements), it is composed with <see cref="BoundingBoxXYZ.Transform"/>
+        ///     so the result is in host-project coordinates.
+        /// </summary>
+        public static (double MinXmm, double MinYmm, double MinZmm,
+            double MaxXmm, double MaxYmm, double MaxZmm) ToBoundsMm(BoundingBoxXYZ box, Transform linkTransform = null)
+        {
+            if (box == null) throw new ArgumentNullException(nameof(box));
+
+            var boxTransform = box.Transform ?? Transform.Identity;
+            // For linked elements compose: apply box.Transform first (local→link-doc), then
+            // linkTransform (link-doc→host-project).  Transform.Multiply(A,B).OfPoint(p) = A.OfPoint(B.OfPoint(p)).
+            var transform = linkTransform != null
+                ? linkTransform.Multiply(boxTransform)
+                : boxTransform;
+
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double minZ = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+            double maxZ = double.NegativeInfinity;
+
+            foreach (var x in new[] { box.Min.X, box.Max.X })
+            foreach (var y in new[] { box.Min.Y, box.Max.Y })
+            foreach (var z in new[] { box.Min.Z, box.Max.Z })
+            {
+                var point = transform.OfPoint(new XYZ(x, y, z));
+                minX = Math.Min(minX, point.X);
+                minY = Math.Min(minY, point.Y);
+                minZ = Math.Min(minZ, point.Z);
+                maxX = Math.Max(maxX, point.X);
+                maxY = Math.Max(maxY, point.Y);
+                maxZ = Math.Max(maxZ, point.Z);
+            }
+
+            return (
+                MmFromFeet(minX),
+                MmFromFeet(minY),
+                MmFromFeet(minZ),
+                MmFromFeet(maxX),
+                MmFromFeet(maxY),
+                MmFromFeet(maxZ));
+        }
+
+        /// <summary>
+        ///     Apply an optional link transform before converting XYZ (feet) to
+        ///     millimetres. For host elements pass null; for linked elements pass
+        ///     <see cref="LinkedDocumentContext.TotalTransform"/>.
+        /// </summary>
+        public static (double Xmm, double Ymm, double Zmm) ToPlanMmWithLink(XYZ xyz, Transform linkTransform)
+        {
+            if (xyz == null) throw new ArgumentNullException(nameof(xyz));
+            var point = linkTransform != null ? linkTransform.OfPoint(xyz) : xyz;
+            return ToPlanMm(point);
         }
 
         /// <summary>

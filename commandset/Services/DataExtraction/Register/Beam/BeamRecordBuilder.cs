@@ -318,7 +318,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register.Beam
             foreach (var key in keys)
             {
                 var raw = lookup.ResolveDouble(key);
-                if (raw.HasValue) return raw.Value;
+                if (raw.HasValue) return RegisterUnitConverter.MmFromFeet(raw.Value);
             }
             return null;
         }
@@ -328,15 +328,14 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register.Beam
             BeamRecord record,
             List<WarningEntry> warnings)
         {
-            // The beam's geometry solid gives the tightest bounds in plan;
-            // the section dimensions live in the bounding box, with depth
-            // coming from the Z extent.
             try
             {
                 var bbox = entry.Instance.get_BoundingBox(null);
                 if (bbox == null) return;
-                double widthMm = RegisterUnitConverter.MmFromFeet(Math.Abs(bbox.Max.X - bbox.Min.X));
-                double depthMm = RegisterUnitConverter.MmFromFeet(Math.Abs(bbox.Max.Y - bbox.Min.Y));
+                var linkTransform = entry.LinkContext?.TotalTransform;
+                var (minX, _, minZ, maxX, _, maxZ) = RegisterUnitConverter.ToBoundsMm(bbox, linkTransform);
+                double widthMm = Math.Abs(maxX - minX);
+                double depthMm = Math.Abs(maxZ - minZ);
                 if (record.WidthMm <= 0) record.WidthMm = widthMm;
                 if (record.DepthMm <= 0) record.DepthMm = depthMm;
                 record.WidthSourceParameter ??= "geometry_extent";
@@ -383,8 +382,9 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register.Beam
                 var bb = entry.Instance.get_BoundingBox(null);
                 if (bb != null)
                 {
-                    double zMinMm = RegisterUnitConverter.MmFromFeet(bb.Min.Z);
-                    record.LevelOffsetMm = zMinMm - levelElevMm;
+                    var linkTransform = entry.LinkContext?.TotalTransform;
+                    var (_, _, minZmm, _, _, _) = RegisterUnitConverter.ToBoundsMm(bb, linkTransform);
+                    record.LevelOffsetMm = minZmm - levelElevMm;
                 }
             }
             catch (InvalidOperationException)
@@ -412,7 +412,8 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register.Beam
             }
 
             var curve = locationCurve.Curve;
-            var measurement = RegisterCurveAdapter.ToPlanMeasurementsMm(curve);
+            var linkTransform = entry.LinkContext?.TotalTransform;
+            var measurement = RegisterCurveAdapter.ToPlanMeasurementsMm(curve, linkTransform);
             record.LocationCurve = new BeamLocationCurveDto
             {
                 CurveKind = curve is Line ? PlanCurveKind.Line : PlanCurveKind.Arc,

@@ -121,7 +121,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.GridExtraction
                         // document-wide collection and warn elsewhere.
                     }
                 }
-                var perLink = CollectInternal(collector, documentKey: link.LinkedDocumentKey, linkInstanceUniqueId: link.LinkInstanceUniqueId);
+                var perLink = CollectInternal(collector, documentKey: link.LinkedDocumentKey, linkInstanceUniqueId: link.LinkInstanceUniqueId, linkTransform: link.TotalTransform);
                 output.AddRange(perLink);
             }
             return output;
@@ -130,7 +130,8 @@ namespace RevitMCPCommandSet.Services.DataExtraction.GridExtraction
         private IReadOnlyList<GridResolution> CollectInternal(
             FilteredElementCollector collector,
             string documentKey,
-            string linkInstanceUniqueId)
+            string linkInstanceUniqueId,
+            Transform linkTransform = null)
         {
             var list = new List<GridResolution>();
             foreach (var element in collector.OfClass(typeof(RGrid)).WhereElementIsNotElementType())
@@ -140,7 +141,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.GridExtraction
                 if (!_phase.Accepts(grid)) continue;
                 if (!_designOption.Accepts(grid)) continue;
 
-                var resolutions = ExtractCurves(grid);
+                var resolutions = ExtractCurves(grid, linkTransform);
                 foreach (var curve in resolutions)
                 {
                     var provenance = new ElementProvenance
@@ -202,8 +203,10 @@ namespace RevitMCPCommandSet.Services.DataExtraction.GridExtraction
     ///     view-scoped and the grid has view-specific curves, those are
     ///     used instead so cropped grids report their visible extent.
     /// </summary>
-    private List<RegisterGeometry.ICurve2> ExtractCurves(RGrid grid)
+    private List<RegisterGeometry.ICurve2> ExtractCurves(RGrid grid, Transform linkTransform = null)
         {
+            // Apply link transform first (link→host), then shared transform when requested.
+            var effectiveTransform = ComposeEffectiveTransform(_coordinates.SharedTransform, linkTransform);
             var output = new List<RegisterGeometry.ICurve2>();
             try
             {
@@ -218,7 +221,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.GridExtraction
                         foreach (var c in viewCurves)
                         {
                             if (c == null) continue;
-                            var adapted = RegisterCurveAdapter.ToCurve2(c);
+                            var adapted = RegisterCurveAdapter.ToCurve2(c, effectiveTransform);
                             if (adapted.IsConverted && adapted.Curve != null)
                             {
                                 output.Add(adapted.Curve);
@@ -232,7 +235,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.GridExtraction
                     var modelCurve = grid.Curve;
                     if (modelCurve != null)
                     {
-                        var adapted = RegisterCurveAdapter.ToCurve2(modelCurve);
+                        var adapted = RegisterCurveAdapter.ToCurve2(modelCurve, effectiveTransform);
                         if (adapted.IsConverted && adapted.Curve != null)
                         {
                             output.Add(adapted.Curve);
@@ -246,6 +249,18 @@ namespace RevitMCPCommandSet.Services.DataExtraction.GridExtraction
                 // no curves (the record will be omitted).
             }
             return output;
+        }
+
+        /// <summary>
+        ///     Compose two transforms so <paramref name="inner"/> is applied
+        ///     first (link→host) and <paramref name="outer"/> second
+        ///     (host→shared). Either may be null (treated as identity).
+        /// </summary>
+        private static Transform ComposeEffectiveTransform(Transform outer, Transform inner)
+        {
+            if (outer == null) return inner;
+            if (inner == null) return outer;
+            return outer.Multiply(inner);
         }
     }
 }
