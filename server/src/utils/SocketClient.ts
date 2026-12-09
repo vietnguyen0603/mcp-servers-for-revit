@@ -118,7 +118,7 @@ export class RevitClientConnection {
               if (response.error.code === -32601) {
                 message +=
                   ". This Revit's command set does not have this command yet, or it is disabled in Settings. " +
-                  "Restart Revit and click 'Revit MCP Switch' to load the latest command set.";
+                  "Restart Revit to load the current command set. If it is still missing, the local command registry may be stale; wait for it to refresh, then restart Revit again.";
               }
               reject(new Error(message));
             } else {

@@ -176,7 +176,9 @@ namespace RevitMCPCommandSet.Services.Annotation
                                     truncated |= limitReached;
                                     builder.Matched++;
                                     builder.AddApplied();
-                                    notes.Add(NoteResult(document, target, before, formatted.GetPlainText(), applied));
+                                    // re-read from the note: the recycled FormattedText is stale after commit
+                                    var after = note.GetFormattedText().GetPlainText();
+                                    notes.Add(NoteResult(document, target, before, after, applied));
                                 }
                                 catch (Exception ex)
                                 {
