@@ -30,7 +30,19 @@ namespace RevitMCPCommandSet.Services.DataExtraction
 
             var directory = Path.GetDirectoryName(path);
             if (!Directory.Exists(directory)) Directory.CreateDirectory(directory);
-            var exported = doc.Export(directory, Path.GetFileName(path), options);
+            bool exported;
+            using (var transaction = new Transaction(doc, "Export IFC"))
+            {
+                transaction.Start();
+                try
+                {
+                    exported = doc.Export(directory, Path.GetFileName(path), options);
+                }
+                finally
+                {
+                    transaction.RollBack();
+                }
+            }
             if (!exported) return Fail("IFC export was not completed by Revit.");
 
             return Ok("IFC export completed.", new JObject
