@@ -36,25 +36,17 @@ public class GetColumnWallRegisterDataTests : RevitApiTest
         using var tx = new Transaction(_doc, "Setup Column Wall Test");
         tx.Start();
 
+        var columnType = RequireStructuralColumnSymbol();
         _level = Level.Create(_doc, 0.0);
         _level.Name = "Column Wall Test";
 
-        // Two structural columns separated by ~3 m.
-        var columnType = new FilteredElementCollector(_doc)
-            .OfClass(typeof(FamilySymbol))
-            .OfCategory(BuiltInCategory.OST_StructuralColumns)
-            .Cast<FamilySymbol>()
-            .FirstOrDefault();
-        if (columnType != null)
-        {
-            if (!columnType.IsActive) columnType.Activate();
-            _doc.Create.NewFamilyInstance(
-                new XYZ(0, 0, 0), columnType, _level,
-                Autodesk.Revit.DB.Structure.StructuralType.Column);
-            _doc.Create.NewFamilyInstance(
-                new XYZ(ColumnSpacingFeet, 0, 0), columnType, _level,
-                Autodesk.Revit.DB.Structure.StructuralType.Column);
-        }
+        if (!columnType.IsActive) columnType.Activate();
+        _doc.Create.NewFamilyInstance(
+            new XYZ(0, 0, 0), columnType, _level,
+            Autodesk.Revit.DB.Structure.StructuralType.Column);
+        _doc.Create.NewFamilyInstance(
+            new XYZ(ColumnSpacingFeet, 0, 0), columnType, _level,
+            Autodesk.Revit.DB.Structure.StructuralType.Column);
 
         // One wall along the X axis between the columns; we'll extend it
         // below in the per-test fixture.
@@ -65,6 +57,71 @@ public class GetColumnWallRegisterDataTests : RevitApiTest
             false);
 
         tx.Commit();
+    }
+
+
+    private static FamilySymbol RequireStructuralColumnSymbol()
+    {
+        var symbol = FindStructuralColumnSymbol();
+        if (symbol != null) return symbol;
+
+        var libraryRoots = new[]
+        {
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "Autodesk",
+                $"Revit {Application.VersionNumber}",
+                "Libraries"),
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "Autodesk",
+                $"RVT {Application.VersionNumber}",
+                "Libraries")
+        };
+
+        foreach (var libraryRoot in libraryRoots.Where(Directory.Exists))
+        {
+            foreach (var familyDirectory in Directory.EnumerateDirectories(
+                         libraryRoot,
+                         "Structural Columns",
+                         SearchOption.AllDirectories)
+                         .Append(Path.Combine(libraryRoot, "Structural Columns"))
+                         .Where(Directory.Exists)
+                         .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+            {
+                foreach (var familyPath in Directory.EnumerateFiles(
+                             familyDirectory,
+                             "*.rfa",
+                             SearchOption.AllDirectories)
+                             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        _doc.LoadFamily(familyPath, out _);
+                    }
+                    catch (Exception)
+                    {
+                    continue;
+                    }
+
+                    symbol = FindStructuralColumnSymbol();
+                    if (symbol != null) return symbol;
+                }
+            }
+        }
+
+        throw new InvalidOperationException(
+            "TUnit live-test assertion failed: no loadable Structural Columns family symbol was found. " +
+            $"Expected Revit library roots: '{string.Join("'; '", libraryRoots)}'.");
+    }
+
+    private static FamilySymbol FindStructuralColumnSymbol()
+    {
+        return new FilteredElementCollector(_doc)
+            .OfClass(typeof(FamilySymbol))
+            .OfCategory(BuiltInCategory.OST_StructuralColumns)
+            .Cast<FamilySymbol>()
+            .FirstOrDefault();
     }
 
     [After(HookType.Class)]

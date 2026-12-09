@@ -76,18 +76,15 @@ public class GetBeamRegisterDataTests : RevitApiTest
         var (_, columns) = SeedBeamBetweenColumns();
         await Assert.That(columns.Count).IsEqualTo(2);
 
-        foreach (var column in columns)
-        {
-            var bbox = column.get_BoundingBox(null);
-            await Assert.That(bbox).IsNotNull();
-            // Column extends from x=0 (or x=spacing) and the beam endpoint
-            // sits on the same X; the column's X bounds must contain the
-            // beam endpoint.
-            double columnMinX = Math.Min(bbox.Min.X, bbox.Max.X);
-            double columnMaxX = Math.Max(bbox.Min.X, bbox.Max.X);
-            await Assert.That(columnMinX).IsLessThanOrEqualTo(0.001);
-            await Assert.That(columnMaxX).IsGreaterThanOrEqualTo(ColumnSpacingFeet - 0.001);
-        }
+        var startBounds = columns[0].get_BoundingBox(null);
+        var endBounds = columns[1].get_BoundingBox(null);
+        await Assert.That(startBounds).IsNotNull();
+        await Assert.That(endBounds).IsNotNull();
+        await Assert.That(Math.Min(startBounds!.Min.X, startBounds.Max.X)).IsLessThanOrEqualTo(0.001);
+        await Assert.That(Math.Max(startBounds.Min.X, startBounds.Max.X)).IsGreaterThanOrEqualTo(-0.001);
+        await Assert.That(Math.Min(endBounds!.Min.X, endBounds.Max.X)).IsLessThanOrEqualTo(ColumnSpacingFeet + 0.001);
+        await Assert.That(Math.Max(endBounds.Min.X, endBounds.Max.X)).IsGreaterThanOrEqualTo(ColumnSpacingFeet - 0.001);
+
     }
 
     private static (FamilyInstance beam, IList<FamilyInstance> columns) SeedBeamBetweenColumns()
@@ -96,39 +93,109 @@ public class GetBeamRegisterDataTests : RevitApiTest
         using var tx = new Transaction(_doc, "Seed beam between columns");
         tx.Start();
 
-        var columnType = new FilteredElementCollector(_doc)
-            .OfClass(typeof(FamilySymbol))
-            .OfCategory(BuiltInCategory.OST_StructuralColumns)
-            .Cast<FamilySymbol>()
-            .FirstOrDefault();
-        if (columnType != null)
-        {
-            if (!columnType.IsActive) columnType.Activate();
-            columns.Add(_doc.Create.NewFamilyInstance(
-                new XYZ(0, 0, 0), columnType, _level, StructuralType.Column));
-            columns.Add(_doc.Create.NewFamilyInstance(
-                new XYZ(ColumnSpacingFeet, 0, 0), columnType, _level, StructuralType.Column));
-        }
+        var columnType = RequireStructuralSymbol(
+            BuiltInCategory.OST_StructuralColumns,
+            "Structural Columns");
+        var beamType = RequireStructuralSymbol(
+            BuiltInCategory.OST_StructuralFraming,
+            "Structural Framing");
+        if (!columnType.IsActive) columnType.Activate();
+        columns.Add(_doc.Create.NewFamilyInstance(
+            new XYZ(0, 0, 0), columnType, _level, StructuralType.Column));
+        columns.Add(_doc.Create.NewFamilyInstance(
+            new XYZ(ColumnSpacingFeet, 0, 0), columnType, _level, StructuralType.Column));
 
         FamilyInstance beam = null;
-        var beamType = new FilteredElementCollector(_doc)
-            .OfClass(typeof(FamilySymbol))
-            .OfCategory(BuiltInCategory.OST_StructuralFraming)
-            .Cast<FamilySymbol>()
-            .FirstOrDefault();
-        if (beamType != null)
-        {
-            if (!beamType.IsActive) beamType.Activate();
-            beam = _doc.Create.NewFamilyInstance(
-                Line.CreateBound(
-                    new XYZ(0, 0, BeamOffsetFeet),
-                    new XYZ(ColumnSpacingFeet, 0, BeamOffsetFeet)),
-                beamType,
-                _level,
-                StructuralType.Beam);
-        }
+        if (!beamType.IsActive) beamType.Activate();
+        beam = _doc.Create.NewFamilyInstance(
+            Line.CreateBound(
+                new XYZ(0, 0, BeamOffsetFeet),
+                new XYZ(ColumnSpacingFeet, 0, BeamOffsetFeet)),
+            beamType,
+            _level,
+            StructuralType.Beam);
 
         tx.Commit();
-        return (beam, columns);
+        var seededColumns = new FilteredElementCollector(_doc)
+            .OfCategory(BuiltInCategory.OST_StructuralColumns)
+            .WhereElementIsNotElementType()
+            .Cast<FamilyInstance>()
+            .OrderByDescending(column => column.Id.Value)
+            .Take(2)
+            .OrderBy(column => ((LocationPoint)column.Location).Point.X)
+            .ToList();
+        var seededBeam = new FilteredElementCollector(_doc)
+            .OfCategory(BuiltInCategory.OST_StructuralFraming)
+            .WhereElementIsNotElementType()
+            .Cast<FamilyInstance>()
+            .OrderByDescending(beam => beam.Id.Value)
+            .First();
+        return (seededBeam, seededColumns);
+    }
+
+    private static FamilySymbol RequireStructuralSymbol(
+        BuiltInCategory category,
+        string libraryFolder)
+    {
+        var symbol = FindStructuralSymbol(category);
+        if (symbol != null) return symbol;
+
+        var libraryRoots = new[]
+        {
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "Autodesk",
+                $"Revit {Application.VersionNumber}",
+                "Libraries"),
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                "Autodesk",
+                $"RVT {Application.VersionNumber}",
+                "Libraries")
+        };
+
+        foreach (var libraryRoot in libraryRoots.Where(Directory.Exists))
+        {
+            foreach (var familyDirectory in Directory.EnumerateDirectories(
+                         libraryRoot,
+                         libraryFolder,
+                         SearchOption.AllDirectories)
+                         .Append(Path.Combine(libraryRoot, libraryFolder))
+                         .Where(Directory.Exists)
+                         .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+            {
+                foreach (var familyPath in Directory.EnumerateFiles(
+                             familyDirectory,
+                             "*.rfa",
+                             SearchOption.AllDirectories)
+                             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        _doc.LoadFamily(familyPath, out _);
+                    }
+                    catch (Exception)
+                    {
+                    continue;
+                    }
+
+                    symbol = FindStructuralSymbol(category);
+                    if (symbol != null) return symbol;
+                }
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"TUnit live-test assertion failed: no loadable {libraryFolder} family symbol was found. " +
+            $"Expected Revit library roots: '{string.Join("'; '", libraryRoots)}'.");
+    }
+
+    private static FamilySymbol FindStructuralSymbol(BuiltInCategory category)
+    {
+        return new FilteredElementCollector(_doc)
+            .OfClass(typeof(FamilySymbol))
+            .OfCategory(category)
+            .Cast<FamilySymbol>()
+            .FirstOrDefault();
     }
 }
