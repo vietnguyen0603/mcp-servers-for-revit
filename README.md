@@ -157,6 +157,9 @@ By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for
 | `get_selected_elements` | core | Get currently selected elements |
 | `get_material_quantities` | analyze | Calculate material quantities and takeoffs |
 | `ai_element_filter` | core | Intelligent element querying tool for AI assistants |
+| `query_elements` | analyze, core | Query elements with filters, projections, geometry, grouping and paging |
+| `export_element_data` | analyze | Export filtered element data to CSV or JSON with optional inline records |
+| `get_rebar_data` | analyze, structure | Read rebar hosts and bars, with optional geometry and validity checks |
 | `analyze_model_statistics` | analyze | Analyze model complexity with element counts |
 | `create_point_based_element` | architecture, structure | Create point-based elements (door, window, furniture) |
 | `create_line_based_element` | architecture, structure | Create line-based elements (wall, beam, pipe) |
@@ -179,6 +182,8 @@ By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for
 | `create_member_array` | structure | Lay out purlins/girts between two bounding lines (spacing along the slope, boundary trim, slope rotation) as framing |
 | `create_family` | structure, architecture | Build a parametric family (.rfa) from a template, load it and create sized types: foundations (barrette / bored pile) or columns and framing with standard or built-up steel sections (I, box girder with flange overhang, cruciform, rect, circle, pipe, polygon); flex-tested before saving |
 | `modify_structural_members` | structure, modify | Edit placed beams/columns by filter: swap type, structural usage, offsets, levels, justification, mark/comments |
+| `split_element` | structure | Split structural framing at a fraction, point or detected support |
+| `transform_elements` | modify | Bulk move, rotate or copy elements by id or filter |
 | `set_floor_offset` | structure | Set the height-above-level offset (mm) of selected floors and return the resulting bounding boxes |
 | `attach_columns` | structure, modify | Attach/detach column tops and bases to beams, floors, roofs (auto-found above/below or by id), with justification, cut style and offset |
 | `modify_foundation_piers` | structure, modify | Change the type and/or length (mm) of foundation piers matched by family, type, mark or level (dry run supported) |
@@ -228,12 +233,14 @@ By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for
 | `create_callout` | views | Create callout views |
 | `set_crop_region` | views | Set or fit the crop region of views |
 | `set_view_range` | views | Set the view range of plan views |
+| `modify_views` | views | Rename views, set parameters, migrate levels and audit schedule bindings |
 | `manage_scope_boxes` | views | List scope boxes with their mm bounding boxes; resize or delete them |
 | `align_viewports` | views | Align viewports across sheets |
 | `update_viewports` | views | Renumber, retype, move, anchor and adjust titles of placed viewports |
 | `layout_detail_sheet_grid` | views | Re-lay out a typical-detail sheet series on the office 12-cell grid: measure, plan, apply (new sheets, detail numbers, reference remap; dry run by default) and verify |
 | `cleanup_drafting_views` | views | Find and delete drafting views by id or name substring (dry run supported) |
 | `export_room_data` | analyze, architecture | Export all room data from the project |
+| `export_ifc` | core | Export the active model or selected scope to IFC |
 | `get_grid_register_data` | structure | Return register-ready grid data (one record per grid, axis family and coordinate in mm) |
 | `get_column_wall_register_data` | structure | Return register-ready column and wall data (one record per physical column or wall leg in mm) |
 | `get_beam_register_data` | structure | Return register-ready beam data with start/end supports and face-to-face clear span (mm) |

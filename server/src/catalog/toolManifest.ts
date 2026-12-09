@@ -614,6 +614,13 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
   analyze_model_statistics: { catalogs: ["analyze"], readOnly: true, keywords: ["count", "statistics", "health"] },
   get_material_quantities: { catalogs: ["analyze"], readOnly: true, keywords: ["material", "takeoff", "quantity"] },
   export_room_data: { catalogs: ["analyze", "architecture"], readOnly: true, keywords: ["room", "area", "schedule"] },
+  query_elements: { catalogs: ["analyze", "core"], readOnly: true, keywords: ["query", "survey", "collector", "elements", "projection", "paging"] },
+  export_element_data: { catalogs: ["analyze", "core"], readOnly: true, keywords: ["export", "csv", "json", "takeoff", "element data"] },
+  get_rebar_data: { catalogs: ["analyze", "structure"], readOnly: true, keywords: ["rebar", "reinforcement", "bars", "quantity", "length", "verify"] },
+  split_element: { catalogs: ["structure"], readOnly: false, destructive: true, keywords: ["split", "beam", "brace", "support", "fraction"] },
+  transform_elements: { catalogs: ["modify"], readOnly: false, destructive: true, keywords: ["move", "rotate", "copy", "translate", "bulk transform"] },
+  modify_views: { catalogs: ["views"], readOnly: false, destructive: true, keywords: ["rename", "view parameters", "level migration", "schedule audit", "recreate view"] },
+  export_ifc: { catalogs: ["core"], readOnly: false, keywords: ["ifc", "export", "link", "bim", "exchange"] },
 
   // data
   store_project_data: { catalogs: ["data"], readOnly: false, keywords: ["save", "project"] },

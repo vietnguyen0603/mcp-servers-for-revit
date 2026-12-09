@@ -657,6 +657,41 @@
       "commandName": "set_floor_offset",
       "description": "Set floor elevation offsets",
       "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "query_elements",
+      "description": "Query model or view elements by category, class, level, parameter and geometry in millimetres",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "export_element_data",
+      "description": "Export queried element data to CSV or JSON without modifying the model",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "get_rebar_data",
+      "description": "Read rebar data by host and optionally verify bar geometry and quantities",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "split_element",
+      "description": "Split structural framing beams or braces by fraction, point, or detected support",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "transform_elements",
+      "description": "Bulk move, rotate or copy elements by ids or model filters",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "modify_views",
+      "description": "Bulk rename views, set view parameters, migrate level-bound elements and plan views, and audit schedules",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "export_ifc",
+      "description": "Export the model or a view to IFC",
+      "assemblyPath": "RevitMCPCommandSet.dll"
     }
   ]
 }

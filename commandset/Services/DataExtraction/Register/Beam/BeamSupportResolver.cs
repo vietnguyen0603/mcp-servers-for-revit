@@ -152,6 +152,36 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register.Beam
 
         public ToleranceSettings Tolerance => _tolerance;
 
+        public IReadOnlyList<double> FindInteriorStations(XYZ beamStartFeet, XYZ beamEndFeet, double minimumSupportWidthMm, double marginMm, long? excludedElementId = null)
+        {
+            var (sx, sy) = PlanMm(beamStartFeet);
+            var (ex, ey) = PlanMm(beamEndFeet);
+            var start = new Point2(sx, sy);
+            var end = new Point2(ex, ey);
+            var axis = new Vector2(end.X - start.X, end.Y - start.Y);
+            var length = axis.Length;
+            if (length <= 1e-6) return Array.Empty<double>();
+            var unit = axis.Normalized();
+            var stations = new List<double>();
+            foreach (var meta in _metaById.Values.OrderBy(item => item.Candidate.ElementId))
+            {
+                if (meta.Candidate.ElementId == excludedElementId) continue;
+                var bounds = meta.Candidate.Bounds;
+                if (Math.Min(bounds.MaxX - bounds.MinX, bounds.MaxY - bounds.MinY) < minimumSupportWidthMm) continue;
+                var point = bounds.Centre;
+                var station = new Vector2(point.X - start.X, point.Y - start.Y).Dot(unit);
+                if (station <= marginMm || station >= length - marginMm) continue;
+                var projected = new Point2(start.X + unit.X * station, start.Y + unit.Y * station);
+                var candidate = new SupportCandidate(meta.Candidate.UniqueId, meta.Candidate.Category, bounds, point, point.DistanceTo(projected))
+                {
+                    ElementId = meta.Candidate.ElementId,
+                    Mark = meta.Candidate.Mark,
+                };
+                if (_ranker.Select(new[] { candidate }, projected).Selected != null) stations.Add(station);
+            }
+            return stations;
+        }
+
         private Bounds WindowAround(Point2 sample)
         {
             var r = _tolerance.SupportSearchMm;

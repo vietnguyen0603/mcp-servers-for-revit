@@ -249,7 +249,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
             return map;
         }
 
-        private static void BuildSupportCandidateIndex(
+        internal static void BuildSupportCandidateIndex(
             Document host,
             HostScopeResolver scope,
             bool includeLinkedModels,
