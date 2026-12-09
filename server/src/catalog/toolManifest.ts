@@ -36,6 +36,11 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
     readOnly: true,
     keywords: ["document", "project", "file", "title", "path", "units", "levels", "workshared", "saved", "open documents"],
   },
+  get_revit_session: {
+    catalogs: ["core"],
+    readOnly: true,
+    keywords: ["session", "connected Revit", "machine", "user", "process", "pid", "active document", "open documents", "ui state", "modal dialog"],
+  },
 
   // architecture / structure modelling
   create_point_based_element: {
@@ -327,6 +332,11 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
     readOnly: false,
     destructive: true,
     keywords: ["edit", "move", "copy", "rotate", "delete", "text", "line style", "drafting", "2d", "leader", "dimension text", "override", "mirror", "flip", "set curve", "line-based", "arrow", "imperial"],
+  },
+  find_replace_text: {
+    catalogs: ["annotate"],
+    readOnly: false,
+    keywords: ["find replace", "text note", "spell check", "word", "formatted text", "annotation", "dry run"],
   },
   create_detail_lines: {
     catalogs: ["annotate"],
@@ -621,6 +631,16 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
   transform_elements: { catalogs: ["modify"], readOnly: false, destructive: true, keywords: ["move", "rotate", "copy", "translate", "bulk transform"] },
   modify_views: { catalogs: ["views"], readOnly: false, destructive: true, keywords: ["rename", "view parameters", "level migration", "schedule audit", "recreate view"] },
   export_ifc: { catalogs: ["core"], readOnly: false, keywords: ["ifc", "export", "link", "bim", "exchange"] },
+  compare_documents: {
+    catalogs: ["analyze", "core"],
+    readOnly: true,
+    keywords: ["compare", "diff", "documents", "models", "unique id", "added", "removed", "changed"],
+  },
+  edit_family: {
+    catalogs: ["architecture", "structure"],
+    readOnly: false,
+    keywords: ["family", "formula", "parameter", "edit", "save as", "reload", "rfa"],
+  },
 
   // data
   store_project_data: { catalogs: ["data"], readOnly: false, keywords: ["save", "project"] },

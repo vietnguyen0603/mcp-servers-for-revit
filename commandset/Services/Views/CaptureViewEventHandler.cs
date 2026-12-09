@@ -27,6 +27,7 @@ namespace RevitMCPCommandSet.Services.Views
             {
                 if (!(doc.GetElement(viewId.Value.ToRevitElementId()) is View view) || view.IsTemplate)
                     return Fail($"View {viewId.Value} was not found or is a view template.");
+                DeactivateSheetOrViewport(uiDoc, doc, previous);
                 uiDoc.ActiveView = view;
             }
 
@@ -38,6 +39,21 @@ namespace RevitMCPCommandSet.Services.Views
             {
                 if (restoreActiveView)
                     RestoreActiveView(uiDoc, previous, openBefore);
+            }
+        }
+
+        private static void DeactivateSheetOrViewport(UIDocument uiDoc, Document doc, View active)
+        {
+            if (active == null || (!(active is ViewSheet) && !new FilteredElementCollector(doc)
+                    .OfClass(typeof(Viewport)).Cast<Viewport>().Any(viewport => viewport.ViewId == active.Id)))
+                return;
+
+            try
+            {
+                uiDoc.GetOpenUIViews().FirstOrDefault(view => view.ViewId == active.Id)?.Close();
+            }
+            catch (Exception)
+            {
             }
         }
 

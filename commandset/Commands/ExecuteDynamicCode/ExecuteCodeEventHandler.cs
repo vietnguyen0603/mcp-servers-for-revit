@@ -10,6 +10,8 @@ using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Text;
 using Newtonsoft.Json;
 using RevitMCPSDK.API.Interfaces;
+using RevitMCPCommandSet.Services.DataExtraction.Query;
+using RevitMCPCommandSet.Utils;
 
 namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
 {
@@ -20,6 +22,8 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
     {
         public const string TransactionModeAuto = "auto";
         public const string TransactionModeNone = "none";
+        public const string FailurePolicySafe = "safe";
+        public const string FailurePolicyRaw = "raw";
 
         private const string GeneratedAssemblyName = "AIGeneratedCode";
 
@@ -52,6 +56,9 @@ namespace AIGeneratedCode
         private string _generatedCode;
         private object[] _executionParameters;
         private string _transactionMode = TransactionModeAuto;
+        private string _failurePolicy = FailurePolicySafe;
+        private bool _dryRun;
+        private string _outFile;
 
         // Execution result info
         public ExecutionResultInfo ResultInfo { get; private set; }
@@ -61,11 +68,17 @@ namespace AIGeneratedCode
         private readonly ManualResetEvent _resetEvent = new ManualResetEvent(false);
 
         // Set the code and parameters to execute
-        public void SetExecutionParameters(string code, object[] parameters = null, string transactionMode = TransactionModeAuto)
+        public void SetExecutionParameters(string code, object[] parameters = null, string transactionMode = TransactionModeAuto,
+            string failurePolicy = FailurePolicySafe, bool dryRun = false, string outFile = null)
         {
+            if (failurePolicy != FailurePolicySafe && failurePolicy != FailurePolicyRaw)
+                throw new ArgumentException("failurePolicy must be 'safe' or 'raw'.");
             _generatedCode = code;
             _executionParameters = parameters ?? Array.Empty<object>();
             _transactionMode = transactionMode == TransactionModeNone ? TransactionModeNone : TransactionModeAuto;
+            _failurePolicy = failurePolicy;
+            _dryRun = dryRun && _transactionMode == TransactionModeAuto;
+            _outFile = outFile;
             TaskCompleted = false;
             _resetEvent.Reset();
         }
@@ -97,6 +110,13 @@ namespace AIGeneratedCode
                 {
                     using (var transaction = new Transaction(doc, "Execute AI Code"))
                     {
+                        if (_failurePolicy == FailurePolicySafe)
+                        {
+                            var options = transaction.GetFailureHandlingOptions();
+                            options.SetFailuresPreprocessor(new BatchWriteFailuresPreprocessor());
+                            options.SetClearAfterRollback(true);
+                            transaction.SetFailureHandlingOptions(options);
+                        }
                         transaction.Start();
 
                         result = CompileAndExecuteCode(
@@ -105,12 +125,17 @@ namespace AIGeneratedCode
                             parameters: _executionParameters
                         );
 
-                        transaction.Commit();
+                        if (_dryRun)
+                            transaction.RollBack();
+                        else if (transaction.Commit() != TransactionStatus.Committed)
+                            throw new InvalidOperationException("Transaction was not committed.");
                     }
                 }
 
                 ResultInfo.Success = true;
-                ResultInfo.Result = JsonConvert.SerializeObject(result);
+                ResultInfo.DryRun = _dryRun;
+                var serializedResult = JsonConvert.SerializeObject(result);
+                ResultInfo.Result = WriteResultIfRequested(serializedResult, doc);
             }
             catch (Exception ex)
             {
@@ -122,6 +147,26 @@ namespace AIGeneratedCode
                 TaskCompleted = true;
                 _resetEvent.Set();
             }
+        }
+
+        private string WriteResultIfRequested(string result, Document doc)
+        {
+            if (string.IsNullOrWhiteSpace(_outFile))
+                return result;
+            if (!Path.IsPathRooted(_outFile))
+                throw new ArgumentException("path must be an absolute path.");
+
+            var path = Path.GetFullPath(_outFile);
+            ExportElementDataEventHandler.EnsureSafePath(path, doc);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, result, new UTF8Encoding(false));
+            return JsonConvert.SerializeObject(new
+            {
+                path,
+                bytes = new FileInfo(path).Length,
+                preview = result.Substring(0, Math.Min(200, result.Length)),
+                dryRun = _dryRun
+            });
         }
 
         private object CompileAndExecuteCode(string code, Document doc, object[] parameters)
@@ -257,5 +302,8 @@ namespace AIGeneratedCode
 
         [JsonProperty("errorMessage")]
         public string ErrorMessage { get; set; } = string.Empty;
+
+        [JsonProperty("dryRun")]
+        public bool DryRun { get; set; }
     }
 }

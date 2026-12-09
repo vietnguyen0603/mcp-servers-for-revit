@@ -227,6 +227,7 @@ By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for
 | `override_graphics` | views, modify | Override graphics of elements or categories in a view |
 | `export_sheets` | views | Export sheets or views to PDF or DWG |
 | `export_view_image` | views | Export views to image files |
+| `capture_view` | views | Capture a view to PNG/JPEG; automatically deactivates any active viewport on the target sheet before capture |
 | `list_revisions` | views | List revisions and the sheets they appear on |
 | `create_revision` | views | Create revisions |
 | `update_sheets` | views | Rename, renumber and set parameters or revisions on sheets |
@@ -251,8 +252,12 @@ By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for
 | `store_project_data` | data | Store project metadata in local database |
 | `store_room_data` | data | Store room metadata in local database |
 | `query_stored_data` | data | Query stored project and room data |
-| `send_code_to_revit` | automation | Send C# code to Revit to execute (refuses unless `REVIT_MCP_ALLOW_RAW_CODE=1`) |
+| `send_code_to_revit` | automation | Send C# code to Revit (requires `REVIT_MCP_ALLOW_RAW_CODE=1`); supports `failurePolicy` safe|raw (default safe), `dryRun`, and `outFile` (sandboxed path) |
 | `say_hello` | core | Display a greeting dialog in Revit (connection test) |
+| `get_revit_session` | core | Return active document title, path, Revit version, username and open document count (read-only, no transaction) |
+| `find_replace_text` | annotate, modify | Find and replace text in TextNotes across a view or document; `dryRun` defaults to `true` — pass `false` to commit |
+| `compare_documents` | analyze | Compare two open Revit documents and return elements added, deleted or modified; supports `elementTypes` and `tolerance` filters |
+| `edit_family` | architecture, structure | Inspect or dry-run edits to a loaded family definition — **dry-run only** (`writeSupported: false`); no writes are committed |
 
 ## Testing
 

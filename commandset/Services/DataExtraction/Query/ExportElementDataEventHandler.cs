@@ -58,7 +58,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Query
             return Ok($"Exported {records.Count} element(s).", response);
         }
 
-        private static void EnsureSafePath(string path, Document active)
+        internal static void EnsureSafePath(string path, Document active)
         {
             var roots = new List<string> { Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Path.GetTempPath() };
             if (!string.IsNullOrWhiteSpace(active.PathName)) roots.Add(Path.GetDirectoryName(active.PathName));

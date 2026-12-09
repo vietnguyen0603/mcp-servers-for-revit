@@ -692,6 +692,26 @@
       "commandName": "export_ifc",
       "description": "Export the model or a view to IFC",
       "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "get_revit_session",
+      "description": "Report Revit session identity (machine, user, version, process) and the active document, optionally listing open documents",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "find_replace_text",
+      "description": "Find and replace text across text notes with formatting preserved, in one view, several views or all views, with dry-run first",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "compare_documents",
+      "description": "Diff two open documents by element UniqueId: added, removed and changed elements with optional category and parameter filters",
+      "assemblyPath": "RevitMCPCommandSet.dll"
+    },
+    {
+      "commandName": "edit_family",
+      "description": "Plan or apply family parameter and formula edits with optional SaveAs and reload into a host document",
+      "assemblyPath": "RevitMCPCommandSet.dll"
     }
   ]
 }

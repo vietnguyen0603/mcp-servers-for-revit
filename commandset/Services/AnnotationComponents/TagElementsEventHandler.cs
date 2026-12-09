@@ -698,7 +698,12 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             if (ids.Count == 0) return 0;
             using (var t = new Transaction(doc, "MCP: Replace Tags"))
             {
+                var options = t.GetFailureHandlingOptions();
+                options.SetFailuresPreprocessor(new BatchWriteFailuresPreprocessor());
+                options.SetClearAfterRollback(true);
+                t.SetFailureHandlingOptions(options);
                 t.Start();
+
                 doc.Delete(ids);
                 t.Commit();
             }

@@ -2,6 +2,7 @@
 using Autodesk.Revit.UI;
 using System.Reflection;
 using System.Windows.Media.Imaging;
+using revit_mcp_plugin.Configuration;
 
 
 
@@ -13,11 +14,15 @@ namespace revit_mcp_plugin.Core
 
         public Result OnStartup(UIControlledApplication application)
         {
+            ConfigurationManager configManager = new ConfigurationManager(new Utils.Logger());
+            configManager.LoadConfiguration();
+            int port = configManager.Config?.Settings?.Port ?? 8080;
+
             RibbonPanel mcpPanel = application.CreateRibbonPanel("Revit MCP Plugin");
 
             PushButtonData pushButtonData = new PushButtonData("ID_EXCMD_TOGGLE_REVIT_MCP", "Start MCP\r\nServer",
                 Assembly.GetExecutingAssembly().Location, "revit_mcp_plugin.Core.MCPServiceConnection");
-            pushButtonData.ToolTip = "Start MCP Server on port 8080.";
+            pushButtonData.ToolTip = $"Start MCP Server on port {port}.";
             // Enabled on the start page too, so open_document can open the first model.
             pushButtonData.AvailabilityClassName = typeof(AlwaysAvailable).FullName;
             pushButtonData.Image = new BitmapImage(new Uri("/RevitMCPPlugin;component/Core/Ressources/icon-16.png", UriKind.RelativeOrAbsolute));

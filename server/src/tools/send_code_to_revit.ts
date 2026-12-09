@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
+import { absoluteFilePathSchema } from "../utils/pathSchemas.js";
 
 const transactionModeSchema = z
   .enum(["auto", "none"])
@@ -9,24 +10,35 @@ const transactionModeSchema = z
     "How the snippet should interact with Revit transactions. Use 'auto' to wrap the snippet in a transaction, or 'none' when the called code manages its own transactions."
   );
 
+export const sendCodeToRevitShape = {
+  code: z
+    .string()
+    .describe(
+      "The C# code to execute in Revit. This code will be inserted into the Execute method of a template with access to Document and parameters."
+    ),
+  parameters: z
+    .array(z.string())
+    .optional()
+    .describe(
+      "Optional execution parameters that will be passed to your code"
+    ),
+  transactionMode: transactionModeSchema,
+  failurePolicy: z
+    .enum(["safe", "raw"])
+    .default("safe")
+    .describe("safe prevents transaction warnings from blocking Revit; raw leaves failure handling to the snippet"),
+  dryRun: z
+    .boolean()
+    .default(false)
+    .describe("With transactionMode auto, execute in a transaction and roll back the changes"),
+  outFile: absoluteFilePathSchema.optional().describe("Absolute path on the Revit machine for the full result output"),
+};
+
 export function registerSendCodeToRevitTool(server: McpServer) {
   server.tool(
     "send_code_to_revit",
-    "Send C# code to Revit for execution. The code will be inserted into a template with access to the Revit Document and parameters. Your code should be written to work within the Execute method of the template.",
-    {
-      code: z
-        .string()
-        .describe(
-          "The C# code to execute in Revit. This code will be inserted into the Execute method of a template with access to Document and parameters."
-        ),
-      parameters: z
-        .array(z.string())
-        .optional()
-        .describe(
-          "Optional execution parameters that will be passed to your code"
-        ),
-      transactionMode: transactionModeSchema,
-    },
+    "Send C# code to Revit for execution. The code will be inserted into a template with access to the Revit Document and parameters. Your code should be written to work within the Execute method of the template. failurePolicy safe (default) swallows transaction warnings so a modal dialog cannot stall the server; dryRun rolls the auto transaction back; outFile writes the full result to a file on the Revit machine.",
+    sendCodeToRevitShape,
     async (args, extra) => {
       if (process.env.REVIT_MCP_ALLOW_RAW_CODE !== "1") {
         return {
@@ -44,6 +56,9 @@ export function registerSendCodeToRevitTool(server: McpServer) {
         code: args.code,
         parameters: args.parameters || [],
         transactionMode: args.transactionMode,
+        failurePolicy: args.failurePolicy,
+        dryRun: args.dryRun,
+        outFile: args.outFile,
       };
 
       try {

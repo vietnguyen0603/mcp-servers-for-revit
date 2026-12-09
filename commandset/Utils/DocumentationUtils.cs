@@ -157,7 +157,7 @@ namespace RevitMCPCommandSet.Utils
         {
             var transaction = new Transaction(doc, name);
             var options = transaction.GetFailureHandlingOptions();
-            options.SetFailuresPreprocessor(new WarningSwallower());
+            options.SetFailuresPreprocessor(new BatchWriteFailuresPreprocessor());
             options.SetClearAfterRollback(true);
             transaction.SetFailureHandlingOptions(options);
             transaction.Start();

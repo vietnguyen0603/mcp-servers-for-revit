@@ -34,8 +34,11 @@ namespace RevitMCPCommandSet.Commands.ExecuteDynamicCode
                 object[] executionParameters = parametersArray?.ToObject<object[]>() ?? Array.Empty<object>();
                 string transactionMode = parameters["transactionMode"]?.Value<string>() ?? ExecuteCodeEventHandler.TransactionModeAuto;
 
+                string failurePolicy = parameters["failurePolicy"]?.Value<string>() ?? ExecuteCodeEventHandler.FailurePolicySafe;
+                bool dryRun = parameters.Value<bool?>("dryRun") ?? false;
+                string outFile = parameters["outFile"]?.Value<string>();
                 // Set the execution parameters
-                _handler.SetExecutionParameters(code, executionParameters, transactionMode);
+                _handler.SetExecutionParameters(code, executionParameters, transactionMode, failurePolicy, dryRun, outFile);
 
                 // Raise the external event and wait for completion
                 if (RaiseAndWaitForCompletion(60000)) // 1-minute timeout
