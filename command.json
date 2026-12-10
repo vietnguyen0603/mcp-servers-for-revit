@@ -394,6 +394,12 @@
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
+      "commandName": "find_viewport_issues",
+      "description": "Report viewports outside sheet bounds or overlapping other viewports",
+      "assemblyPath": "RevitMCPCommandSet.dll",
+      "transactionMode": "none"
+    },
+    {
       "commandName": "create_family_type",
       "description": "Duplicate a family/system type and set its type parameters (sizes, thickness)",
       "assemblyPath": "RevitMCPCommandSet.dll"

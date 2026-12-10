@@ -237,6 +237,7 @@ By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for
 | `modify_views` | views | Rename views, set parameters, migrate levels and audit schedule bindings |
 | `manage_scope_boxes` | views | List scope boxes with their mm bounding boxes; resize or delete them |
 | `align_viewports` | views | Align viewports across sheets |
+| `find_viewport_issues` | views | Report viewports outside sheet bounds or overlapping other viewports (read-only QA; sheet-mm bounding boxes) |
 | `update_viewports` | views | Renumber, retype, move, anchor and adjust titles of placed viewports |
 | `layout_detail_sheet_grid` | views | Re-lay out a typical-detail sheet series on the office 12-cell grid: measure, plan, apply (new sheets, detail numbers, reference remap; dry run by default) and verify |
 | `cleanup_drafting_views` | views | Find and delete drafting views by id or name substring (dry run supported) |

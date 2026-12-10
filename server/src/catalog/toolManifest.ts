@@ -527,6 +527,11 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
   set_crop_region: { catalogs: ["views"], readOnly: false, keywords: ["crop", "crop box", "annotation crop", "extent"] },
   set_view_range: { catalogs: ["views"], readOnly: false, keywords: ["view range", "cut plane", "view depth", "plan"] },
   align_viewports: { catalogs: ["views"], readOnly: false, keywords: ["viewport", "align", "sheet", "layout"] },
+  find_viewport_issues: {
+    catalogs: ["views"],
+    readOnly: true,
+    keywords: ["viewport", "sheet", "overlap", "out of bounds", "qa", "layout"],
+  },
 
   // detail library / sheet workflows
   audit_detail_references: {
