@@ -17,7 +17,8 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "prepublishOnly": "npm run build",
-        "build:exe": "bun scripts/build-exe.ts"
+        "build:exe": "bun scripts/build-exe.ts",
+        "publish:update": "bun ./scripts/publish-update.ts"
     },
     "files": [
         "build",

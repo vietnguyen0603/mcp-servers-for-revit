@@ -383,3 +383,7 @@ server/.exe-build/
 
 # Install packages from scripts/build-install-package.ps1
 /dist/
+
+# internal distribution kit
+/dist-1.4.0/
+/dist-1.4.0.zip
