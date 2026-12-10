@@ -6,11 +6,17 @@ import { registerTools } from "./tools/register.js";
 import { startHttpServer } from "./http/httpServer.js";
 import { UserRegistry } from "./http/users.js";
 import { parsePort } from "./utils/revitTarget.js";
+import {
+  getCurrentVersion,
+  runApplyUpdateCommand,
+  runUpgradeCommand,
+  startBackgroundUpdateCheck,
+} from "./updater.js";
 
 async function createServer(): Promise<McpServer> {
   const server = new McpServer({
     name: "mcp-server-for-revit",
-    version: "1.0.0",
+    version: getCurrentVersion(),
   });
   await registerTools(server);
   return server;
@@ -57,6 +63,21 @@ async function startHttp() {
 }
 
 async function main() {
+  const args = process.argv.slice(2);
+  // Marker argv of the detached update helper (updater.ts).
+  if (args.includes("--apply-update")) {
+    process.exitCode = runApplyUpdateCommand(args);
+    return;
+  }
+  if (args.includes("--version") || args.includes("-v") || args.includes("version")) {
+    console.log(getCurrentVersion());
+    return;
+  }
+  if (args.includes("upgrade") || args.includes("--upgrade")) {
+    process.exitCode = await runUpgradeCommand();
+    return;
+  }
+  startBackgroundUpdateCheck();
   const mode = (process.env.MCP_TRANSPORT ?? "stdio").trim().toLowerCase();
   if (mode === "http") {
     await startHttp();

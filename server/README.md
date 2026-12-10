@@ -167,6 +167,60 @@ Geometry and quantity inputs and outputs named `*Mm`, or described as lengths, c
 | `send_code_to_revit` | automation | Send C# code to Revit to execute (refuses unless `REVIT_MCP_ALLOW_RAW_CODE=1`) |
 | `say_hello` | core | Display a greeting dialog in Revit (connection test) |
 
+## Updating over the LAN feed
+
+The compiled server executable ships through an office LAN update feed, modelled on the opencode desktop feed. The Revit plugin is **not** covered by this feed; it still updates manually via the AddIn zip.
+
+### Build and publish
+
+```bash
+# build the self-contained exe -> dist/revit-mcp.exe (requires bun)
+npm run build:exe
+
+# print the publish plan without writing or uploading anything
+npm run publish:update -- --dry-run
+
+# generate and verify dist/latest.yml only
+npm run publish:update -- --no-publish
+
+# publish to the feed (requires ssh access to erp-server)
+npm run publish:update
+```
+
+The version comes from `server/package.json` - bump it before publishing, because the feed refuses equal or older versions. Publishing uploads `dist/revit-mcp.exe` as the versioned asset (dot-temp name, then `mv` into place), flips `latest.yml` into place atomically last, and prunes the server to the newest 3 release exes.
+
+### Feed contract
+
+| Item | Value |
+| ---- | ----- |
+| Feed URL | `http://172.16.20.5/opencode-updates/mcp-revit/win/` |
+| Server dir | `erp-server:~/opencode-updates/mcp-revit/win` (nginx, same pattern as the desktop feed) |
+| Manifest | `latest.yml`: `version: "<semver>"` and `files: [{ url: "revit-mcp-win-x64-<version>.exe", sha512: "<base64 sha512>" }]` |
+| Asset | `server/dist/revit-mcp.exe` published renamed to `revit-mcp-win-x64-<version>.exe` |
+| Version source | `server/package.json` |
+| Blockmap | none (plain exe, not electron-updater) |
+| Retention | newest 3 release exes kept on the server |
+
+### Pointing opencode at the installed exe
+
+The updater keeps the current exe at `%LOCALAPPDATA%\revit-mcp\revit-mcp.exe`. Configure the MCP entry with opencode's local server shape (`type: "local"` and a `command` array are both required):
+
+```json
+{
+    "mcp": {
+        "mcp-server-for-revit": {
+            "type": "local",
+            "command": ["%LOCALAPPDATA%\\revit-mcp\\revit-mcp.exe"],
+            "enabled": true
+        }
+    }
+}
+```
+
+If your opencode build does not expand `%LOCALAPPDATA%`, put the absolute path in `command` instead (e.g. `C:\\Users\\<you>\\AppData\\Local\\revit-mcp\\revit-mcp.exe`).
+
+**Advanced:** `REVIT_MCP_UPDATE_SERVER` and `REVIT_MCP_UPDATER` are internal/dev overrides. Normal users never set them - the production feed URL is baked into the exe, and a production opencode config contains no `environment` block.
+
 ## Development
 
 ```bash

@@ -41,6 +41,11 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
     readOnly: true,
     keywords: ["session", "connected Revit", "machine", "user", "process", "pid", "active document", "open documents", "ui state", "modal dialog"],
   },
+  get_server_version: {
+    catalogs: ["core"],
+    readOnly: true,
+    keywords: ["version", "update", "upgrade", "updater", "self-update", "staged", "feed"],
+  },
 
   // architecture / structure modelling
   create_point_based_element: {

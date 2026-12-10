@@ -7,6 +7,8 @@ import path from "path";
 const root = path.resolve(import.meta.dir, "..");
 const toolsDir = path.join(root, "src", "tools");
 const workDir = path.join(root, ".exe-build");
+const pkgVersion = (JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { version?: string })
+  .version;
 
 // register.ts scans its directory at runtime; a compiled exe has none, so
 // import every tool statically and hand the modules over through a global
@@ -27,6 +29,7 @@ fs.writeFileSync(
     `  mkdirSync(dir, { recursive: true });`,
     `  process.env.REVIT_MCP_DB_PATH = join(dir, "revit-data.db");`,
     `}`,
+    `(globalThis as Record<string, unknown>).__REVIT_MCP_VERSION__ = ${JSON.stringify(pkgVersion ?? "0.0.0")};`,
     ``,
   ].join("\n"),
 );
