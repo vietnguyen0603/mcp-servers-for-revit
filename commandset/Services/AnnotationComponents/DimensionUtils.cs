@@ -156,7 +156,10 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     continue;
                 try
                 {
-                    target.Set(field, token.ToString());
+                    var value = token.ToString();
+                    target.Set(field, value);
+                    if (!string.Equals(target.Get(field) ?? string.Empty, value, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Revit did not retain the requested value.");
                     applied++;
                 }
                 catch (Exception ex)
@@ -214,6 +217,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         {
             Dimension Owner { get; }
             void Set(string field, string value);
+            string Get(string field);
             void SetPosition(XYZ point);
             void SetLeader(bool hasLeader);
         }
@@ -225,12 +229,23 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
 
             public Dimension Owner => _dimension;
 
-            public void SetPosition(XYZ point) => _dimension.TextPosition = point;
+            public void SetPosition(XYZ point)
+            {
+                if (!_dimension.IsTextPositionAdjustable())
+                    throw new NotSupportedException("the dimension type does not support text positioning.");
+                _dimension.TextPosition = point;
+                if (_dimension.TextPosition == null || !_dimension.TextPosition.IsAlmostEqualTo(point))
+                    throw new InvalidOperationException("Revit did not retain the requested text position.");
+            }
 
             public void SetLeader(bool hasLeader)
             {
 #if REVIT2022_OR_GREATER
+                if (!_dimension.IsTextPositionAdjustable())
+                    throw new NotSupportedException("the dimension type does not support a text leader.");
                 _dimension.HasLeader = hasLeader;
+                if (_dimension.HasLeader != hasLeader)
+                    throw new InvalidOperationException("Revit did not retain the requested leader state.");
 #else
                 throw new NotSupportedException("Dimension.HasLeader requires Revit 2022 or later.");
 #endif
@@ -245,6 +260,19 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     case "suffix": _dimension.Suffix = value; break;
                     case "above": _dimension.Above = value; break;
                     case "below": _dimension.Below = value; break;
+                }
+            }
+
+            public string Get(string field)
+            {
+                switch (field)
+                {
+                    case "override": return _dimension.ValueOverride;
+                    case "prefix": return _dimension.Prefix;
+                    case "suffix": return _dimension.Suffix;
+                    case "above": return _dimension.Above;
+                    case "below": return _dimension.Below;
+                    default: return null;
                 }
             }
         }
@@ -262,7 +290,14 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
 
             public Dimension Owner => _dimension;
 
-            public void SetPosition(XYZ point) => _segment.TextPosition = point;
+            public void SetPosition(XYZ point)
+            {
+                if (!_segment.IsTextPositionAdjustable())
+                    throw new NotSupportedException("the dimension segment does not support text positioning.");
+                _segment.TextPosition = point;
+                if (_segment.TextPosition == null || !_segment.TextPosition.IsAlmostEqualTo(point))
+                    throw new InvalidOperationException("Revit did not retain the requested text position.");
+            }
 
             public void SetLeader(bool hasLeader) =>
                 throw new NotSupportedException(
@@ -277,6 +312,19 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     case "suffix": _segment.Suffix = value; break;
                     case "above": _segment.Above = value; break;
                     case "below": _segment.Below = value; break;
+                }
+            }
+
+            public string Get(string field)
+            {
+                switch (field)
+                {
+                    case "override": return _segment.ValueOverride;
+                    case "prefix": return _segment.Prefix;
+                    case "suffix": return _segment.Suffix;
+                    case "above": return _segment.Above;
+                    case "below": return _segment.Below;
+                    default: return null;
                 }
             }
         }
