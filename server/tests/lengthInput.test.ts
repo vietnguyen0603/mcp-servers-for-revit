@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   lengthSchema,
+  lengthSchemaFor,
   parseLength,
   point3LengthSchema,
   positiveLengthSchema,
@@ -101,6 +102,14 @@ describe("parseLength", () => {
     expect(parseLength("300mm", { defaultUnit: "in" })).toBe(300);
     expect(parseLength('3"', { defaultUnit: "ft" })).toBeCloseTo(76.2, 9);
     expect(parseLength("3/4")).toBe(0.75);
+  });
+
+  it("converts strings to feet in ft wire mode while preserving bare numbers", () => {
+    expect(parseLength(12.5, { wireUnit: "ft" })).toBe(12.5);
+    expect(parseLength("2'-9\"", { wireUnit: "ft" })).toBeCloseTo(2.75, 9);
+    expect(parseLength("300mm", { wireUnit: "ft" })).toBeCloseTo(300 / 304.8, 9);
+    expect(parseLength("3", { wireUnit: "ft" })).toBe(3);
+    expect(lengthSchemaFor("ft").parse("6 in")).toBeCloseTo(0.5, 9);
   });
 
   it("trims whitespace and is case-insensitive", () => {

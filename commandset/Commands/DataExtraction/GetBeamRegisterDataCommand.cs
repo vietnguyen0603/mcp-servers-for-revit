@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using Newtonsoft.Json.Linq;
 using RevitMCPCommandSet.Models.DataExtraction.Register;
 using RevitMCPCommandSet.Services.DataExtraction.Register;
+using RevitMCPCommandSet.Utils;
 using RevitMCPSDK.API.Base;
 
 namespace RevitMCPCommandSet.Commands.DataExtraction
@@ -56,7 +57,10 @@ namespace RevitMCPCommandSet.Commands.DataExtraction
                 // timeout so paging responses have a chance to flush.
                 if (RaiseAndWaitForCompletion(120000))
                 {
-                    return _handler.ResultInfo;
+                    var info = _handler.ResultInfo;
+                    if (info?.Units == "ft")
+                        return WireUnits.ProjectRecordsToFt((JObject)JToken.FromObject(info));
+                    return info;
                 }
 
                 throw new TimeoutException("Beam register extraction timed out.");

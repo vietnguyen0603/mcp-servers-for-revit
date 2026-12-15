@@ -5,7 +5,7 @@ import { elementIdSchema, point3Schema, sendDocumentationCommand } from "../util
 export function registerCreateSpotElevationsTool(server: McpServer) {
   server.tool(
     "create_spot_elevations",
-    "Create spot elevations or spot coordinates on element faces in a view. In plan and 3D views the spot goes on the highest upward-facing face (at `point` if it lies on that face, else at the element location or face centre); in sections and elevations a given `point` snaps to the nearest face seen edge-on. Points are model millimetres. Each target succeeds or fails independently.",
+    "Create spot elevations or spot coordinates on element faces in a view. In plan and 3D views the spot goes on the highest upward-facing face (at `point` if it lies on that face, else at the element location or face centre); in sections and elevations a given `point` snaps to the nearest face seen edge-on. Model points use the active wire unit (millimetres for metric projects, feet for imperial projects). Each target succeeds or fails independently.",
     {
       viewId: elementIdSchema.optional().describe("View to annotate (default active view)"),
       kind: z.enum(["Elevation", "Coordinate"]).optional().default("Elevation"),

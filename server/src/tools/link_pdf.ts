@@ -15,8 +15,8 @@ export const linkPdfShape = {
   page: z.number().int().min(1).max(10000).optional().default(1),
   location: z
     .object({
-      x: z.number().finite().describe("Model X coordinate in millimetres"),
-      y: z.number().finite().describe("Model Y coordinate in millimetres"),
+      x: z.number().finite().describe("Model X coordinate in the active wire unit"),
+      y: z.number().finite().describe("Model Y coordinate in the active wire unit"),
     })
     .strict()
     .optional(),
@@ -33,7 +33,7 @@ export function linkPdfProblem(_args: LinkPdfArgs): string | null {
 export function registerLinkPdfTool(server: McpServer) {
   server.tool(
     "link_pdf",
-    "Link or import a PDF file into a Revit view (image underlay) with page/placement options. Requires the Revit PDF import add-in; reads the page, places it at the given location in model millimetres with the chosen placement point. Returns the imageTypeId, imageInstanceId, viewId, page, mode, width/height mm.",
+    "Link or import a PDF file into a Revit view (image underlay) with page/placement options. Requires the Revit PDF import add-in; reads the page, places it at the given location in the active wire unit (millimetres for metric projects, feet for imperial projects) with the chosen placement point. Returns the imageTypeId, imageInstanceId, viewId, page, mode, width/height in the active wire unit.",
     linkPdfShape,
     async (args) => {
       const problem = linkPdfProblem(args);

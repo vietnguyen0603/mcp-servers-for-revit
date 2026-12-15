@@ -13,6 +13,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var viewId = parameters.Value<long?>("viewId");
             var requestedIds = parameters["dimensionIds"]?.ToObject<List<long>>();
             var ids = requestedIds == null ? null : new HashSet<long>(requestedIds);
@@ -26,29 +27,35 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 .OrderBy(d => d.Id.GetValue())
                 .ToList();
 
-            var dimensions = matching.Take(limit).Select(d => Describe(doc, d)).ToList();
-            return Ok($"Found {matching.Count} dimensions.", new
+            var dimensions = matching.Take(limit).Select(d => Describe(doc, d, units)).ToList();
+            var response = JObject.FromObject(new
             {
                 dimensions,
                 total = matching.Count,
                 truncated = matching.Count > dimensions.Count
             });
+            if (units.IsImperial)
+                response["units"] = units.WireUnit;
+            return Ok($"Found {matching.Count} dimensions.", response);
         }
 
-        private static object Describe(Document doc, Dimension dimension)
+        private static object Describe(Document doc, Dimension dimension, WireUnits units)
         {
             var value = dimension.Value;
-            return new
+            var result = new JObject
             {
-                id = dimension.Id.GetValue(),
-                ownerViewId = dimension.OwnerViewId == ElementId.InvalidElementId
+                ["id"] = dimension.Id.GetValue(),
+                ["ownerViewId"] = dimension.OwnerViewId == ElementId.InvalidElementId
                     ? (long?)null
                     : dimension.OwnerViewId.GetValue(),
-                dimensionTypeName = doc.GetElement(dimension.GetTypeId())?.Name,
-                valueMm = value.HasValue ? (double?)DocumentationUtils.FeetToMm(value.Value) : null,
-                valueFeetInches = value.HasValue ? FeetInches(value.Value) : null,
-                references = References(doc, dimension)
+                ["dimensionTypeName"] = doc.GetElement(dimension.GetTypeId())?.Name,
+                [units.Key("valueMm")] = value.HasValue ? (double?)units.FromInternal(value.Value) : null,
+                ["valueFeetInches"] = value.HasValue ? FeetInches(value.Value) : null,
+                ["references"] = JToken.FromObject(References(doc, dimension))
             };
+            if (units.IsImperial)
+                result["units"] = units.WireUnit;
+            return result;
         }
 
         private static List<object> References(Document doc, Dimension dimension)

@@ -74,7 +74,7 @@ export type OpeningItem = z.infer<typeof openingItemSchema>;
 export function registerCreateOpeningsTool(server: McpServer) {
   server.tool(
     "create_openings",
-    "Create openings in bulk. All lengths are millimetres. kind:'shaft' makes one vertical shaft opening from a polygon boundary between baseLevel(+baseOffset) and topLevel(+topOffset) that cuts every floor, roof and ceiling it passes (use one shaft per core/lift/riser instead of per-slab openings). " +
+    "Create openings in bulk. Model lengths use the active wire unit (millimetres for metric projects, feet for imperial projects). kind:'shaft' makes one vertical shaft opening from a polygon boundary between baseLevel(+baseOffset) and topLevel(+topOffset) that cuts every floor, roof and ceiling it passes (use one shaft per core/lift/riser instead of per-slab openings). " +
       "kind:'wall' cuts a rectangular opening (width x height, bottom at sillHeight) in a straight wall given by wallId, or found as the wall nearest `point` on `level` (sill measured from that level, else from the wall base); the opening is centred at `point` along the wall. " +
       "kind:'floor' cuts a polygon opening in one floor/slab given by floorId, or found on `level` at `point` (default the boundary centroid). " +
       "Items come from `openings` and/or a local dataFile (JSON/JSONL/CSV; in CSV put boundary/point as JSON text). Sent in chunks of 200 (one undo step per chunk, each item isolated); each item reports id, hostId and warnings.",

@@ -13,5 +13,5 @@ export const exportElementDataSchema = z.object(exportElementDataShape);
 export type ExportElementDataArgs = z.infer<typeof exportElementDataSchema>;
 
 export function registerExportElementDataTool(server: McpServer) {
-  server.tool("export_element_data", "Export the same read-only element query to CSV or JSON on disk; all model coordinates and distances are millimetres. File output does not modify the Revit model. Returns path, bytes, columns and up to inlineMax records.", exportElementDataShape, async (args) => sendDocumentationCommand("export_element_data", args, 600000));
+  server.tool("export_element_data", "Export the same read-only element query to CSV or JSON on disk; model coordinates and distances use the active wire unit (millimetres for metric projects, feet for imperial projects). File output does not modify the Revit model. Returns path, bytes, columns and up to inlineMax records.", exportElementDataShape, async (args) => sendDocumentationCommand("export_element_data", args, 600000));
 }

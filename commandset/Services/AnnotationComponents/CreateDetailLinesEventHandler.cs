@@ -16,6 +16,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var view = DetailGeometry.ResolveView(uiDoc, parameters);
             var items = DocumentationUtils.RequireArray(parameters, "lines");
             var defaultStyle = DetailGeometry.ResolveLineStyle(doc, parameters.Value<string>("lineStyle"));
@@ -28,7 +29,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
 
                 var ids = new List<long>();
                 var warnings = new List<string>();
-                foreach (var curve in BuildCurves(view, (JObject)item, warnings))
+                foreach (var curve in BuildCurves(view, (JObject)item, warnings, units))
                 {
                     var detailCurve = doc.Create.NewDetailCurve(view, curve);
                     if (style != null)
@@ -45,13 +46,13 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 DocumentationUtils.Summarize(results));
         }
 
-        private static List<Curve> BuildCurves(View view, JObject item, List<string> warnings)
+        private static List<Curve> BuildCurves(View view, JObject item, List<string> warnings, WireUnits units)
         {
             if (item["points"] != null)
             {
                 var points = DetailGeometry.ReadPoints(view, item["points"], "points", 2);
                 var closed = item.Value<bool?>("closed") ?? false;
-                var radii = ReadFilletRadii(item, points.Count);
+                var radii = ReadFilletRadii(item, points.Count, units);
                 return radii == null
                     ? DetailGeometry.Polyline(points, closed)
                     : DetailGeometry.FilletedPolyline(points, radii, closed,
@@ -74,14 +75,14 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     var mid = start + Math.PI;
                     return new List<Curve>
                     {
-                        Arc.Create(center, DocumentationUtils.MmToFeet(radius), start, mid, view.RightDirection, view.UpDirection),
-                        Arc.Create(center, DocumentationUtils.MmToFeet(radius), mid, start + 2 * Math.PI, view.RightDirection, view.UpDirection)
+                        Arc.Create(center, units.ToInternal(radius), start, mid, view.RightDirection, view.UpDirection),
+                        Arc.Create(center, units.ToInternal(radius), mid, start + 2 * Math.PI, view.RightDirection, view.UpDirection)
                     };
                 }
 
                 return new List<Curve>
                 {
-                    Arc.Create(center, DocumentationUtils.MmToFeet(radius), start, end, view.RightDirection, view.UpDirection)
+                    Arc.Create(center, units.ToInternal(radius), start, end, view.RightDirection, view.UpDirection)
                 };
             }
 
@@ -91,7 +92,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         }
 
         /// <summary>Per-vertex fillet radii in feet from filletRadii (mm) or filletRadius (mm); null when none.</summary>
-        private static List<double> ReadFilletRadii(JObject item, int count)
+        private static List<double> ReadFilletRadii(JObject item, int count, WireUnits units)
         {
             if (item["filletRadii"] is JArray array)
             {
@@ -100,13 +101,13 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 var radii = array.Select(v => v.Value<double>()).ToList();
                 if (radii.Any(r => r < 0 || double.IsNaN(r) || double.IsInfinity(r)))
                     throw new ArgumentException("'filletRadii' must be non-negative (mm).");
-                return radii.Any(r => r > 0) ? radii.Select(DocumentationUtils.MmToFeet).ToList() : null;
+                return radii.Any(r => r > 0) ? radii.Select(units.ToInternal).ToList() : null;
             }
 
             var radius = item.Value<double?>("filletRadius") ?? 0;
             if (radius < 0)
                 throw new ArgumentException("'filletRadius' must be non-negative (mm).");
-            return radius > 0 ? Enumerable.Repeat(DocumentationUtils.MmToFeet(radius), count).ToList() : null;
+            return radius > 0 ? Enumerable.Repeat(units.ToInternal(radius), count).ToList() : null;
         }
     }
 }

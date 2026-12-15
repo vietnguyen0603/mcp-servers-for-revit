@@ -9,16 +9,16 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Query
     {
         public List<JObject> Records { get; } = new List<JObject>();
         public int Total { get; set; }
+        public WireUnits WireUnits { get; set; }
     }
 
     public sealed class ElementQueryService
     {
-        private const double FeetPerMm = 1.0 / 304.8;
-
         public ElementQueryResult Query(Document doc, JObject input, View view = null)
         {
             Validate(input);
-            var elements = Collect(doc, input, view).Where(e => Matches(doc, e, input)).ToList();
+            var wireUnits = WireUnits.Resolve(doc);
+            var elements = Collect(doc, input, view).Where(e => Matches(doc, e, input, wireUnits)).ToList();
             if (string.IsNullOrWhiteSpace(input.Value<string>("sort")))
             {
                 elements = elements.OrderBy(e => (doc.GetElement(ModelSelectionUtils.GetLevelId(e)) as Level)?.Elevation ?? double.MinValue)
@@ -26,9 +26,9 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Query
                     .ThenBy(e => ModelSelectionUtils.Mark(e), StringComparer.Ordinal)
                     .ThenBy(e => e.Id.GetValue()).ToList();
             }
-            var records = elements.Select(e => Project(doc, e, input, view)).ToList();
+            var records = elements.Select(e => Project(doc, e, input, view, wireUnits)).ToList();
             Sort(records, input.Value<string>("sort"));
-            var result = new ElementQueryResult { Total = records.Count };
+            var result = new ElementQueryResult { Total = records.Count, WireUnits = wireUnits };
             var offset = Math.Max(0, input.Value<int?>("offset") ?? 0);
             var limit = Math.Min(20000, Math.Max(0, input.Value<int?>("limit") ?? 2000));
             result.Records.AddRange(records.Skip(offset).Take(limit));
@@ -81,7 +81,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Query
             return result;
         }
 
-        private static bool Matches(Document doc, Element element, JObject input)
+        private static bool Matches(Document doc, Element element, JObject input, WireUnits wireUnits)
         {
             var mark = ModelSelectionUtils.Mark(element);
             if (!string.IsNullOrEmpty(input.Value<string>("markStartsWith")) && !mark.StartsWith(input.Value<string>("markStartsWith"), StringComparison.Ordinal)) return false;
@@ -95,28 +95,28 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Query
                 if (ModelSelectionUtils.GetLevelId(element).GetValue() != level.Id.GetValue()) return false;
             }
             if (!(input["filters"] is JArray filters)) return true;
-            return filters.All(token => MatchesParameter(element, (JObject)token));
+            return filters.All(token => MatchesParameter(element, (JObject)token, wireUnits));
         }
 
-        private static bool MatchesParameter(Element element, JObject filter)
+        private static bool MatchesParameter(Element element, JObject filter, WireUnits wireUnits)
         {
             var parameter = FindParameter(element, filter.Value<string>("parameter"));
             if (parameter == null) return false;
             var op = filter.Value<string>("op");
             var value = filter["value"];
-            var text = ParameterText(parameter);
+            var text = ParameterText(parameter, wireUnits);
             switch (op)
             {
                 case "equals": return string.Equals(text, value?.ToString(), StringComparison.OrdinalIgnoreCase);
                 case "contains": return text.IndexOf(value?.ToString() ?? string.Empty, StringComparison.OrdinalIgnoreCase) >= 0;
                 case "startsWith": return text.StartsWith(value?.ToString() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
-                case "greaterThan": return NumericValue(parameter) > value.Value<double>();
-                case "lessThan": return NumericValue(parameter) < value.Value<double>();
+                case "greaterThan": return NumericValue(parameter, wireUnits) > value.Value<double>();
+                case "lessThan": return NumericValue(parameter, wireUnits) < value.Value<double>();
                 default: throw new ArgumentException($"Unsupported filter op '{op}'.");
             }
         }
 
-        private static JObject Project(Document doc, Element element, JObject input, View view)
+        private static JObject Project(Document doc, Element element, JObject input, View view, WireUnits wireUnits)
         {
             var levelId = ModelSelectionUtils.GetLevelId(element);
             var record = new JObject
@@ -133,16 +133,16 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Query
             foreach (var name in parameterNames)
             {
                 var parameter = FindParameter(element, name);
-                if (parameter != null) values[name] = ParameterToken(parameter);
+                if (parameter != null) values[name] = ParameterToken(parameter, wireUnits);
             }
             if (values.HasValues) record["parameters"] = values;
             var geometry = input["includeGeometry"] as JObject;
             if (geometry?.Value<bool?>("boundingBox") == true)
             {
                 var box = element.get_BoundingBox(view);
-                if (box != null) record["boundingBox"] = Box(box);
+                if (box != null) record["boundingBox"] = Box(box, wireUnits);
             }
-            if (geometry?.Value<bool?>("location") == true && element.Location != null) record["location"] = Location(element.Location);
+            if (geometry?.Value<bool?>("location") == true && element.Location != null) record["location"] = Location(element.Location, wireUnits);
             return record;
         }
 
@@ -153,31 +153,32 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Query
             return element.LookupParameter(name);
         }
 
-        private static JToken ParameterToken(Parameter parameter)
+        private static JToken ParameterToken(Parameter parameter, WireUnits wireUnits)
         {
             switch (parameter.StorageType)
             {
-                case StorageType.Double: return parameter.AsDouble() / FeetPerMm;
+                case StorageType.Double: return ToWire(parameter.AsDouble(), wireUnits);
                 case StorageType.Integer: return parameter.AsInteger();
                 case StorageType.ElementId: return parameter.AsElementId()?.GetValue() ?? -1;
                 default: return parameter.AsString() ?? parameter.AsValueString() ?? string.Empty;
             }
         }
 
-        private static string ParameterText(Parameter parameter) => ParameterToken(parameter).ToString();
-        private static double NumericValue(Parameter parameter)
+        private static string ParameterText(Parameter parameter, WireUnits wireUnits) => ParameterToken(parameter, wireUnits).ToString();
+        private static double NumericValue(Parameter parameter, WireUnits wireUnits)
         {
-            if (parameter.StorageType == StorageType.Double) return parameter.AsDouble() / FeetPerMm;
+            if (parameter.StorageType == StorageType.Double) return ToWire(parameter.AsDouble(), wireUnits);
             if (parameter.StorageType == StorageType.Integer) return parameter.AsInteger();
-            return double.TryParse(ParameterText(parameter), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var result) ? result : double.NaN;
+            return double.TryParse(ParameterText(parameter, wireUnits), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var result) ? result : double.NaN;
         }
 
-        private static JObject Box(BoundingBoxXYZ box) => new JObject { ["min"] = Point(box.Min), ["max"] = Point(box.Max) };
-        private static JObject Point(XYZ point) => new JObject { ["x"] = point.X / FeetPerMm, ["y"] = point.Y / FeetPerMm, ["z"] = point.Z / FeetPerMm };
-        private static JToken Location(Location location)
+        private static JObject Box(BoundingBoxXYZ box, WireUnits wireUnits) => new JObject { ["min"] = Point(box.Min, wireUnits), ["max"] = Point(box.Max, wireUnits) };
+        private static JObject Point(XYZ point, WireUnits wireUnits) => new JObject { ["x"] = ToWire(point.X, wireUnits), ["y"] = ToWire(point.Y, wireUnits), ["z"] = ToWire(point.Z, wireUnits) };
+        private static double ToWire(double feet, WireUnits wireUnits) => wireUnits.IsImperial ? feet : feet * 304.8;
+        private static JToken Location(Location location, WireUnits wireUnits)
         {
-            if (location is LocationPoint point) return Point(point.Point);
-            if (location is LocationCurve curve) return new JObject { ["start"] = Point(curve.Curve.GetEndPoint(0)), ["end"] = Point(curve.Curve.GetEndPoint(1)) };
+            if (location is LocationPoint point) return Point(point.Point, wireUnits);
+            if (location is LocationCurve curve) return new JObject { ["start"] = Point(curve.Curve.GetEndPoint(0), wireUnits), ["end"] = Point(curve.Curve.GetEndPoint(1), wireUnits) };
             return JValue.CreateNull();
         }
 

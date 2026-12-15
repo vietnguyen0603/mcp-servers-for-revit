@@ -37,20 +37,20 @@ namespace RevitMCPCommandSet.Services.Cad
         public double MinX, MinY, MaxX, MaxY;
         public bool Inside;
 
-        public static CadRegion Read(JToken token, string mode)
+        public static CadRegion Read(JToken token, string mode, WireUnits units)
         {
             if (token == null || token.Type != JTokenType.Object)
                 return null;
             var region = new CadRegion
             {
-                MinX = DocumentationUtils.MmToFeet(token.Value<double>("minX")),
-                MinY = DocumentationUtils.MmToFeet(token.Value<double>("minY")),
-                MaxX = DocumentationUtils.MmToFeet(token.Value<double>("maxX")),
-                MaxY = DocumentationUtils.MmToFeet(token.Value<double>("maxY")),
+                MinX = units.ToInternal(token.Value<double>("minX")),
+                MinY = units.ToInternal(token.Value<double>("minY")),
+                MaxX = units.ToInternal(token.Value<double>("maxX")),
+                MaxY = units.ToInternal(token.Value<double>("maxY")),
                 Inside = string.Equals(mode, "inside", StringComparison.OrdinalIgnoreCase)
             };
             if (region.MaxX <= region.MinX || region.MaxY <= region.MinY)
-                throw new ArgumentException("'region' needs maxX > minX and maxY > minY (mm).");
+                throw new ArgumentException($"'region' needs maxX > minX and maxY > minY ({units.WireUnit}).");
             return region;
         }
 
@@ -124,11 +124,11 @@ namespace RevitMCPCommandSet.Services.Cad
                 .FirstOrDefault(c => string.Equals(c.Name, layer, StringComparison.OrdinalIgnoreCase));
         }
 
-        public static object TransformInfo(Transform t)
+        public static object TransformInfo(Transform t, WireUnits units)
         {
             return new
             {
-                origin = new { x = Mm(t.Origin.X), y = Mm(t.Origin.Y), z = Mm(t.Origin.Z) },
+                origin = new { x = Value(t.Origin.X, units), y = Value(t.Origin.Y, units), z = Value(t.Origin.Z, units) },
                 rotationDeg = Math.Round(Math.Atan2(t.BasisX.Y, t.BasisX.X) * 180.0 / Math.PI, 4),
                 basisX = Vector(t.BasisX),
                 basisY = Vector(t.BasisY),
@@ -352,6 +352,8 @@ namespace RevitMCPCommandSet.Services.Cad
         }
 
         public static double Mm(double feet) => Math.Round(feet * DocumentationUtils.MmPerFoot, 1);
+
+        public static double Value(double feet, WireUnits units) => units.IsImperial ? feet : Mm(feet);
 
         private static object Vector(XYZ v) => new[] { Math.Round(v.X, 6), Math.Round(v.Y, 6), Math.Round(v.Z, 6) };
     }

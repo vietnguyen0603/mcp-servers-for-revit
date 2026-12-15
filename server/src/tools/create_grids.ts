@@ -81,7 +81,7 @@ export function registerCreateGridsTool(server: McpServer) {
   server.tool(
     "create_grids",
     "Create named structural/architectural grids from explicit lines or arcs, or from an axes table with irregular spacing (e.g. axes:[{direction:'x', labels:['1','2','3'], positions:[0,10000,20000], from:-5000, to:98000}, {direction:'y', labels:['A','B','C','C.5'], positions:[...], from:-5000, to:153000}]). " +
-      "All coordinates are millimetres. Names are used exactly as given (C.5, E.8, ...). " +
+      "Coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects). Names are used exactly as given (C.5, E.8, ...). " +
       "ifExists: 'skip' (default) keeps an existing grid with the same name, 'error' fails that item, 'replace' deletes and recreates it (this deletes dimensions and tags that referenced the old grid). " +
       "Vertical extents default to all levels +/- 5000 mm (verticalExtents) - Revit's own default leaves grids invisible on most levels of a tall building. " +
       "updateExtents:true also re-spans grids skipped because they exist; with no grids/axes it re-spans every grid in the model (fix for existing projects). " +

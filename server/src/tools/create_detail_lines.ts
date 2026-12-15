@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
-import { lengthSchema, point3LengthSchema, positiveLengthSchema } from "../utils/lengthInput.js";
+import { wireLengthSchema as lengthSchema, wirePoint3LengthSchema as point3LengthSchema, wirePositiveLengthSchema as positiveLengthSchema } from "../utils/lengthInput.js";
 
 const lineStyle = z.string().min(1).max(256);
 
@@ -49,7 +49,7 @@ const lineItemSchema = z.union([
 export function registerCreateDetailLinesTool(server: McpServer) {
   server.tool(
     "create_detail_lines",
-    "Create view-specific detail lines, arcs and polylines in a view or on a sheet. Points and radii are millimetres (numbers) or strings with units such as 2'-9\", 3/4\", 300mm (model coordinates in model views, sheet coordinates on sheets and drafting views) and are projected onto the view plane. lineStyle is the name of a Lines subcategory such as 'Thin Lines'; an item's lineStyle overrides the request default. Not available in 3D views or schedules.",
+    "Create view-specific detail lines, arcs and polylines in a view or on a sheet. Model points and radii use the active wire unit (millimetres for metric projects, feet for imperial projects); sheet and drafting-view coordinates stay millimetres. Strings may carry units such as 2'-9\", 3/4\", 300mm and are projected onto the view plane. lineStyle is the name of a Lines subcategory such as 'Thin Lines'; an item's lineStyle overrides the request default. Not available in 3D views or schedules.",
     {
       viewId: elementIdSchema.optional().describe("View or sheet (default active view)"),
       lineStyle: lineStyle.optional().describe("Default line style for all items"),

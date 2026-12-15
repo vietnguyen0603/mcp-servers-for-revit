@@ -19,23 +19,27 @@ namespace RevitMCPCommandSet.Services.Framing
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "columns");
-            var lookup = new FramingLookup(doc, BuiltInCategory.OST_StructuralColumns, "Structural Columns");
+            var lookup = new FramingLookup(doc, units, BuiltInCategory.OST_StructuralColumns, "Structural Columns");
             var results = DocumentationUtils.RunBatch(doc, "MCP: Create Structural Columns", items,
-                item => Create(doc, lookup, (JObject)item));
+                item => Create(doc, units, lookup, (JObject)item));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (units.IsImperial)
+                summary["units"] = "ft";
             return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} columns.",
-                DocumentationUtils.Summarize(results));
+                summary);
         }
 
-        private static object Create(Document doc, FramingLookup lookup, JObject item)
+        private static object Create(Document doc, WireUnits units, FramingLookup lookup, JObject item)
         {
             var symbol = lookup.ResolveType(item);
-            var x = FramingLookup.RequireMm(item, "x");
-            var y = FramingLookup.RequireMm(item, "y");
+            var x = lookup.RequireMm(item, "x");
+            var y = lookup.RequireMm(item, "y");
             var baseLevel = lookup.ResolveLevel(item["baseLevel"], "baseLevel");
-            var baseOffset = FramingLookup.ReadMm(item, "baseOffset") ?? 0;
-            var topOffsetInput = FramingLookup.ReadMm(item, "topOffset");
-            var height = FramingLookup.ReadMm(item, "height");
+            var baseOffset = lookup.ReadMm(item, "baseOffset") ?? 0;
+            var topOffsetInput = lookup.ReadMm(item, "topOffset");
+            var height = lookup.ReadMm(item, "height");
             var warnings = new List<string>();
 
             Level topLevel;
@@ -61,7 +65,7 @@ namespace RevitMCPCommandSet.Services.Framing
                     // Unconnected height: Revit keeps the base level as top level with the height as top offset.
                     topLevel = baseLevel;
                     topOffset = baseOffset + height.Value;
-                    warnings.Add($"No level at {DocumentationUtils.FeetToMm(topElevation)} mm; top set to '{baseLevel.Name}' + {DocumentationUtils.FeetToMm(topOffset)} mm (unconnected height).");
+                    warnings.Add($"No level at {units.FromInternal(topElevation)} {units.WireUnit}; top set to '{baseLevel.Name}' + {units.FromInternal(topOffset)} {units.WireUnit} (unconnected height).");
                     if (topOffsetInput.HasValue)
                         warnings.Add("'topOffset' ignored for an unconnected height.");
                 }
@@ -77,7 +81,7 @@ namespace RevitMCPCommandSet.Services.Framing
             var top = topLevel.Elevation + topOffset;
             if (top - bottom < FramingLookup.LevelTolerance)
                 throw new ArgumentException(
-                    $"Column top ({DocumentationUtils.FeetToMm(top)} mm) must be above its base ({DocumentationUtils.FeetToMm(bottom)} mm).");
+                    $"Column top ({units.FromInternal(top)} {units.WireUnit}) must be above its base ({units.FromInternal(bottom)} {units.WireUnit}).");
 
             if (!symbol.IsActive)
                 symbol.Activate();
@@ -119,9 +123,11 @@ namespace RevitMCPCommandSet.Services.Framing
                 ["typeId"] = symbol.Id.GetValue(),
                 ["baseLevel"] = baseLevel.Name,
                 ["topLevel"] = topLevel.Name,
-                ["baseOffset"] = DocumentationUtils.FeetToMm(baseOffset),
-                ["topOffset"] = DocumentationUtils.FeetToMm(topOffset)
+                ["baseOffset"] = units.FromInternal(baseOffset),
+                ["topOffset"] = units.FromInternal(topOffset)
             };
+            if (units.IsImperial)
+                result["units"] = "ft";
             if (warnings.Count > 0)
                 result["warnings"] = new JArray(warnings);
             return result;

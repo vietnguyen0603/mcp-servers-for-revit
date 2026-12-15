@@ -56,6 +56,8 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Query
                 ["records"] = new JArray(records),
                 ["truncated"] = total > records.Count
             };
+            var wireUnits = WireUnits.Resolve(active);
+            if (wireUnits.IsImperial) response["units"] = wireUnits.WireUnit;
             if (parameters.Value<string>("groupBy") != null) response["groups"] = Groups(records, parameters);
             return Ok($"Found {total} element(s).", response);
         }

@@ -19,6 +19,7 @@ namespace RevitMCPCommandSet.Services.Framing
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var set = parameters["set"] as JObject;
             if (set == null || !set.Properties().Any())
                 throw new ArgumentException("'set' needs at least one change.");
@@ -30,8 +31,8 @@ namespace RevitMCPCommandSet.Services.Framing
 
             var lookups = new Dictionary<bool, FramingLookup>
             {
-                [true] = new FramingLookup(doc, BuiltInCategory.OST_StructuralColumns, "Structural Columns"),
-                [false] = new FramingLookup(doc, BuiltInCategory.OST_StructuralFraming, "Structural Framing")
+                [true] = new FramingLookup(doc, units, BuiltInCategory.OST_StructuralColumns, "Structural Columns"),
+                [false] = new FramingLookup(doc, units, BuiltInCategory.OST_StructuralFraming, "Structural Framing")
             };
             var dryRun = parameters.Value<bool?>("dryRun") ?? false;
             var results = dryRun
@@ -47,6 +48,8 @@ namespace RevitMCPCommandSet.Services.Framing
                 ["failed"] = results.Count(r => !r.Value<bool>("success")),
                 ["results"] = new JArray(results)
             };
+            if (units.IsImperial)
+                summary["units"] = "ft";
             return Ok($"{(dryRun ? "Would modify" : "Modified")} {summary["succeeded"]} of {members.Count} structural members.", summary);
         }
 
@@ -94,16 +97,16 @@ namespace RevitMCPCommandSet.Services.Framing
             {
                 SetLevel(member, set, "baseLevel", BuiltInParameter.FAMILY_BASE_LEVEL_PARAM, lookup, changed, warnings);
                 SetLevel(member, set, "topLevel", BuiltInParameter.FAMILY_TOP_LEVEL_PARAM, lookup, changed, warnings);
-                SetMm(member, set, "baseOffset", BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM, changed, warnings);
-                SetMm(member, set, "topOffset", BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM, changed, warnings);
+                SetMm(member, set, "baseOffset", BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM, lookup, changed, warnings);
+                SetMm(member, set, "topOffset", BuiltInParameter.FAMILY_TOP_LEVEL_OFFSET_PARAM, lookup, changed, warnings);
             }
             else
             {
                 SetLevel(member, set, "referenceLevel", BuiltInParameter.INSTANCE_REFERENCE_LEVEL_PARAM, lookup, changed, warnings);
-                SetMm(member, set, "startOffset", BuiltInParameter.STRUCTURAL_BEAM_END0_ELEVATION, changed, warnings);
+                SetMm(member, set, "startOffset", BuiltInParameter.STRUCTURAL_BEAM_END0_ELEVATION, lookup, changed, warnings);
                 // endOffset defaults to startOffset, matching create_beams
                 var end = set["endOffset"] != null ? set : new JObject { ["endOffset"] = set["startOffset"] };
-                SetMm(member, end, "endOffset", BuiltInParameter.STRUCTURAL_BEAM_END1_ELEVATION, changed, warnings);
+                SetMm(member, end, "endOffset", BuiltInParameter.STRUCTURAL_BEAM_END1_ELEVATION, lookup, changed, warnings);
                 if (set["zJustification"] != null)
                     SetValue(member, BuiltInParameter.Z_JUSTIFICATION, p => p.Set((int)CreateBeamsEventHandler.ParseZJustification(set.Value<string>("zJustification"))), "zJustification", changed, warnings);
                 var y = CreateBeamsEventHandler.ParseYJustification(set.Value<string>("yJustification"));
@@ -137,9 +140,9 @@ namespace RevitMCPCommandSet.Services.Framing
             SetValue(member, id, p => p.Set(level.Id), key, changed, warnings);
         }
 
-        private static void SetMm(FamilyInstance member, JObject set, string key, BuiltInParameter id, List<string> changed, List<string> warnings)
+        private static void SetMm(FamilyInstance member, JObject set, string key, BuiltInParameter id, FramingLookup lookup, List<string> changed, List<string> warnings)
         {
-            var value = FramingLookup.ReadMm(set, key);
+            var value = lookup.ReadMm(set, key);
             if (value.HasValue)
                 SetValue(member, id, p => p.Set(value.Value), key, changed, warnings);
         }

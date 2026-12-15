@@ -5,7 +5,7 @@ import {
   parameterValuesSchema,
   sendDocumentationCommand,
 } from "../utils/documentationSchemas.js";
-import { point3LengthSchema } from "../utils/lengthInput.js";
+import { wirePoint3LengthSchema as point3LengthSchema } from "../utils/lengthInput.js";
 import { leaderAttachmentSchema, textNoteLeadersSchema } from "./create_text_note.js";
 import { dimensionSegmentsTextSchema, dimensionTextSchema } from "../utils/dimensionSchemas.js";
 
@@ -139,7 +139,7 @@ const operationSchema = z.discriminatedUnion("action", [
 export function registerModifyAnnotationsTool(server: McpServer) {
   server.tool(
     "modify_annotations",
-    "Edit 2D elements in views and drafting views: move, copy (by delta, or one line-based item/detail line to new start/end with curve/copyTo), rotate, delete, setText (text notes), setLineStyle (detail lines), setLine (endpoints of one detail line), setCurve (new start/end/mid of line-based detail items such as arrows or break lines, and of detail lines/arcs), setType (text/dimension/filled region/detail component types), setParameters, setDimensionText (dimension override/prefix/suffix/above/below, text position and leader), addLeaders/setLeaders/removeLeaders (text notes), mirror (about an axis, optionally as copies) and flip (detail components; flipping a break line swaps its masked side). Coordinates are millimetres (numbers) or strings with units such as 2'-9\", 3/4\", 300mm; use get_view_annotations to find ids and current geometry. All operations are one undo step; each reports its own success.",
+    "Edit 2D elements in views and drafting views: move, copy (by delta, or one line-based item/detail line to new start/end with curve/copyTo), rotate, delete, setText (text notes), setLineStyle (detail lines), setLine (endpoints of one detail line), setCurve (new start/end/mid of line-based detail items such as arrows or break lines, and of detail lines/arcs), setType (text/dimension/filled region/detail component types), setParameters, setDimensionText (dimension override/prefix/suffix/above/below, text position and leader), addLeaders/setLeaders/removeLeaders (text notes), mirror (about an axis, optionally as copies) and flip (detail components; flipping a break line swaps its masked side). Model coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects); sheet and drafting-view coordinates stay millimetres. Strings may carry units such as 2'-9\", 3/4\", 300mm; use get_view_annotations to find ids and current geometry. All operations are one undo step; each reports its own success.",
     {
       operations: z
         .array(operationSchema)

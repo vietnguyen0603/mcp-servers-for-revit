@@ -20,8 +20,9 @@ namespace RevitMCPCommandSet.Services.Datums
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var updateExtents = parameters.Value<bool?>("updateExtents") == true;
-            var extents = ReadVerticalExtents(doc, parameters["verticalExtents"]);
+            var extents = ReadVerticalExtents(doc, parameters["verticalExtents"], units);
 
             if (!(parameters["grids"] is JArray gridArray && gridArray.Count > 0))
             {
@@ -37,11 +38,12 @@ namespace RevitMCPCommandSet.Services.Datums
                 {
                     var grid = (Grid)doc.GetElement(token.Value<long>().ToRevitElementId());
                     var result = new JObject { ["id"] = grid.Id.GetValue(), ["name"] = grid.Name, ["status"] = "extentsUpdated" };
-                    ApplyExtents(grid, extents, result);
+                    ApplyExtents(grid, extents, result, units);
+                    if (units.IsImperial) result["units"] = "ft";
                     return result;
                 });
                 return Ok($"Updated vertical extents of {fixedResults.Count(r => r.Value<bool>("success"))} of {fixedResults.Count} grids " +
-                          $"({DocumentationUtils.FeetToMm(extents.Item1)} to {DocumentationUtils.FeetToMm(extents.Item2)} mm).",
+                           $"({units.FromInternal(extents.Item1)} to {units.FromInternal(extents.Item2)} {units.WireUnit}).",
                     DocumentationUtils.Summarize(fixedResults));
             }
 
@@ -61,7 +63,7 @@ namespace RevitMCPCommandSet.Services.Datums
             }
 
             var results = DocumentationUtils.RunBatch(doc, "MCP: Create Grids", items,
-                item => CreateGrid(doc, (JObject)item, ifExists, gridType, extents, updateExtents));
+                item => CreateGrid(doc, (JObject)item, ifExists, gridType, extents, updateExtents, units));
 
             var created = results.Count(r => r.Value<string>("status") == "created" || r.Value<string>("status") == "replaced");
             var skipped = results.Count(r => r.Value<string>("status") == "skipped");
@@ -70,7 +72,7 @@ namespace RevitMCPCommandSet.Services.Datums
         }
 
         private static object CreateGrid(Document doc, JObject item, string ifExists, GridType gridType,
-            Tuple<double, double> extents, bool updateExtents)
+            Tuple<double, double> extents, bool updateExtents, WireUnits units)
         {
             var name = item.Value<string>("name");
             if (string.IsNullOrWhiteSpace(name))
@@ -90,7 +92,8 @@ namespace RevitMCPCommandSet.Services.Datums
                         ["message"] = "A grid with this name already exists."
                     };
                     if (updateExtents && extents != null)
-                        ApplyExtents(existing, extents, skipped);
+                        ApplyExtents(existing, extents, skipped, units);
+                    if (units.IsImperial) skipped["units"] = "ft";
                     return skipped;
                 }
 
@@ -101,7 +104,7 @@ namespace RevitMCPCommandSet.Services.Datums
                 replaced = true;
             }
 
-            var curve = ReadCurve(item);
+            var curve = ReadCurve(item, units);
             var grid = curve is Arc arc ? Grid.Create(doc, arc) : Grid.Create(doc, (Line)curve);
             if (grid.Name != name)
                 grid.Name = name;
@@ -115,7 +118,9 @@ namespace RevitMCPCommandSet.Services.Datums
                 ["status"] = replaced ? "replaced" : "created"
             };
             if (extents != null)
-                ApplyExtents(grid, extents, result);
+                ApplyExtents(grid, extents, result, units);
+            if (units.IsImperial)
+                result["units"] = "ft";
             if (replaced)
                 result["warning"] = "The old grid was deleted; dimensions and tags that referenced it are gone.";
             return result;
@@ -126,7 +131,7 @@ namespace RevitMCPCommandSet.Services.Datums
         ///     to highest level + 5000 mm), "none" (keep Revit's default) or
         ///     {bottom, top} elevations in mm. Returns feet, or null.
         /// </summary>
-        private static Tuple<double, double> ReadVerticalExtents(Document doc, JToken token)
+        private static Tuple<double, double> ReadVerticalExtents(Document doc, JToken token, WireUnits units)
         {
             if (token is JObject range)
             {
@@ -134,7 +139,7 @@ namespace RevitMCPCommandSet.Services.Datums
                 var top = range.Value<double?>("top") ?? throw new ArgumentException("verticalExtents needs 'top' (mm).");
                 if (top - bottom < 1)
                     throw new ArgumentException("verticalExtents 'top' must be above 'bottom'.");
-                return Tuple.Create(DocumentationUtils.MmToFeet(bottom), DocumentationUtils.MmToFeet(top));
+                return Tuple.Create(units.ToInternal(bottom), units.ToInternal(top));
             }
 
             var mode = token == null || token.Type == JTokenType.Null ? "allLevels" : token.ToString();
@@ -151,15 +156,15 @@ namespace RevitMCPCommandSet.Services.Datums
             return Tuple.Create(elevations.Min() - margin, elevations.Max() + margin);
         }
 
-        private static void ApplyExtents(Grid grid, Tuple<double, double> extents, JObject result)
+        private static void ApplyExtents(Grid grid, Tuple<double, double> extents, JObject result, WireUnits units)
         {
             try
             {
                 grid.SetVerticalExtents(extents.Item1, extents.Item2);
                 result["verticalExtents"] = new JObject
                 {
-                    ["bottom"] = DocumentationUtils.FeetToMm(extents.Item1),
-                    ["top"] = DocumentationUtils.FeetToMm(extents.Item2)
+                    ["bottom"] = units.FromInternal(extents.Item1),
+                    ["top"] = units.FromInternal(extents.Item2)
                 };
             }
             catch (Exception ex)
@@ -174,11 +179,11 @@ namespace RevitMCPCommandSet.Services.Datums
                 .FirstOrDefault(g => string.Equals(g.Name, name, StringComparison.Ordinal));
         }
 
-        private static Curve ReadCurve(JObject item)
+        private static Curve ReadCurve(JObject item, WireUnits units)
         {
             if (item["center"] != null)
             {
-                var center = DocumentationUtils.ReadPointMm(item["center"]);
+                var center = units.ReadPoint(item["center"]);
                 var radius = item.Value<double?>("radius") ?? throw new ArgumentException("Arc grids need 'radius' (mm).");
                 var start = item.Value<double?>("startAngleDeg") ?? throw new ArgumentException("Arc grids need 'startAngleDeg'.");
                 var end = item.Value<double?>("endAngleDeg") ?? throw new ArgumentException("Arc grids need 'endAngleDeg'.");
@@ -187,12 +192,12 @@ namespace RevitMCPCommandSet.Services.Datums
                 if (end <= start || end - start >= 360)
                     throw new ArgumentException("endAngleDeg must be greater than startAngleDeg with a sweep below 360 degrees.");
 
-                return Arc.Create(new XYZ(center.X, center.Y, 0), DocumentationUtils.MmToFeet(radius),
+                return Arc.Create(new XYZ(center.X, center.Y, 0), units.ToInternal(radius),
                     start * Math.PI / 180.0, end * Math.PI / 180.0, XYZ.BasisX, XYZ.BasisY);
             }
 
-            var p0 = DocumentationUtils.ReadPointMm(item["start"]) ?? throw new ArgumentException("Line grids need 'start' and 'end'.");
-            var p1 = DocumentationUtils.ReadPointMm(item["end"]) ?? throw new ArgumentException("Line grids need 'start' and 'end'.");
+            var p0 = units.ReadPoint(item["start"]) ?? throw new ArgumentException("Line grids need 'start' and 'end'.");
+            var p1 = units.ReadPoint(item["end"]) ?? throw new ArgumentException("Line grids need 'start' and 'end'.");
             p0 = new XYZ(p0.X, p0.Y, 0);
             p1 = new XYZ(p1.X, p1.Y, 0);
             if (p0.DistanceTo(p1) < DocumentationUtils.MmToFeet(1))

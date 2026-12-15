@@ -10,7 +10,7 @@ import {
 export function registerGetColumnWallRegisterDataTool(server: McpServer) {
   server.tool(
     "get_column_wall_register_data",
-    "Return register-ready column and wall data from the current Revit project: one record per physical column or wall leg instance, including mark, family/type, shape, leg number, plan dimensions in millimetres (mm), nearest reference grids, signed face offsets, extents, centre point, and notes.",
+    "Return register-ready column and wall data from the current Revit project: one record per physical column or wall leg instance, including mark, family/type, shape, leg number, plan dimensions in the active wire unit (millimetres for metric projects, feet for imperial projects), nearest reference grids, signed face offsets, extents, centre point, and notes.",
     {
       ...sharedRegisterInputShape,
       includeArchitecturalColumns: z

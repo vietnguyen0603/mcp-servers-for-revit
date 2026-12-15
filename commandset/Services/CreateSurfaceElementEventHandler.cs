@@ -41,6 +41,7 @@ namespace RevitMCPCommandSet.Services
 
             try
             {
+                var wu = WireUnits.Resolve(doc);
                 var elementIds = new List<int>();
                 _warnings.Clear();
                 foreach (var data in CreatedInfo)
@@ -55,10 +56,10 @@ namespace RevitMCPCommandSet.Services
                     Level topLevel = null;
                     double topOffset = -1;  // ft
                     double baseOffset = -1; // ft
-                    baseLevel = doc.FindNearestLevel(data.BaseLevel / 304.8);
-                    baseOffset = (data.BaseOffset + data.BaseLevel) / 304.8 - baseLevel.Elevation;
-                    topLevel = doc.FindNearestLevel((data.BaseLevel + data.BaseOffset + data.Thickness) / 304.8);
-                    topOffset = (data.BaseLevel + data.BaseOffset + data.Thickness) / 304.8 - topLevel.Elevation;
+                    baseLevel = doc.FindNearestLevel(wu.ToInternal(data.BaseLevel));
+                    baseOffset = wu.ToInternal(data.BaseOffset + data.BaseLevel) - baseLevel.Elevation;
+                    topLevel = doc.FindNearestLevel(wu.ToInternal(data.BaseLevel + data.BaseOffset + data.Thickness));
+                    topOffset = wu.ToInternal(data.BaseLevel + data.BaseOffset + data.Thickness) - topLevel.Elevation;
                     if (baseLevel == null)
                         continue;
 
@@ -107,17 +108,17 @@ namespace RevitMCPCommandSet.Services
                                 using (var typeTransaction = new Transaction(doc, "Create Floor Type"))
                                 {
                                     typeTransaction.Start();
-                                    floorType = CreateOrGetFloorType(doc, data.Thickness / 304.8);
+                                    floorType = CreateOrGetFloorType(doc, wu.ToInternal(data.Thickness));
                                     typeTransaction.Commit();
                                 }
                                 if (requestedTypeId != -1 && requestedTypeId != 0)
-                                    _warnings.Add($"Requested floor typeId {requestedTypeId} not found. Used '{floorType.Name}' for thickness {data.Thickness} mm.");
+                                    _warnings.Add($"Requested floor typeId {requestedTypeId} not found. Used '{floorType.Name}' for thickness {data.Thickness} {wu.WireUnit}.");
                             }
                             else if (floorType != null && data.Thickness > 0)
                             {
-                                var typeThickness = floorType.GetCompoundStructure()?.GetWidth() * 304.8 ?? 0;
-                                if (Math.Abs(typeThickness - data.Thickness) > 1)
-                                    _warnings.Add($"Floor type '{floorType.Name}' is {typeThickness:0} mm; requested thickness {data.Thickness} mm ignored because typeId was given.");
+                                var typeThicknessWire = wu.FromInternal(floorType.GetCompoundStructure()?.GetWidth() ?? 0);
+                                if (Math.Abs(typeThicknessWire - data.Thickness) > (wu.IsImperial ? 1.0/304.8 : 1))
+                                    _warnings.Add($"Floor type '{floorType.Name}' is {typeThicknessWire:0.###} {wu.WireUnit}; requested thickness {data.Thickness} {wu.WireUnit} ignored because typeId was given.");
                             }
                             if (floorType == null)
                             {
@@ -212,9 +213,9 @@ namespace RevitMCPCommandSet.Services
                                 CurveArray curves = new CurveArray();
                                 foreach (var jzLine in data.Boundary.OuterLoop)
                                 {
-                                    curves.Append(JZLine.ToLine(jzLine));
+                                    curves.Append(JZLine.ToLine(jzLine, wu));
                                 }
-                                CurveLoop curveLoop = CurveLoop.Create(data.Boundary.OuterLoop.Select(l => JZLine.ToLine(l) as Curve).ToList());
+                                CurveLoop curveLoop = CurveLoop.Create(data.Boundary.OuterLoop.Select(l => JZLine.ToLine(l, wu) as Curve).ToList());
 
                                 // Multi-version: Floor.Create introduced in Revit 2022 but stable in 2023+
 #if REVIT2023_OR_GREATER
@@ -234,7 +235,7 @@ namespace RevitMCPCommandSet.Services
                                 CurveArray roofCurves = new CurveArray();
                                 foreach (var jzLine in data.Boundary.OuterLoop)
                                 {
-                                    roofCurves.Append(JZLine.ToLine(jzLine));
+                                    roofCurves.Append(JZLine.ToLine(jzLine, wu));
                                 }
 
                                 ModelCurveArray modelCurves = new ModelCurveArray();
@@ -257,7 +258,7 @@ namespace RevitMCPCommandSet.Services
                                 }
                                 break;
                             case BuiltInCategory.OST_Ceilings:
-                                CurveLoop ceilingCurveLoop = CurveLoop.Create(data.Boundary.OuterLoop.Select(l => JZLine.ToLine(l) as Curve).ToList());
+                                CurveLoop ceilingCurveLoop = CurveLoop.Create(data.Boundary.OuterLoop.Select(l => JZLine.ToLine(l, wu) as Curve).ToList());
 
 #if REVIT2022_OR_GREATER
                                 Ceiling ceiling = Ceiling.Create(doc, new List<CurveLoop> { ceilingCurveLoop }, ceilingType.Id, baseLevel.Id);

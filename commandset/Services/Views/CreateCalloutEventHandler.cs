@@ -17,22 +17,23 @@ namespace RevitMCPCommandSet.Services.Views
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "callouts");
-            var results = DocumentationUtils.RunBatch(doc, "MCP: Create Callouts", items, item => CreateCallout(doc, (JObject)item));
+            var results = DocumentationUtils.RunBatch(doc, "MCP: Create Callouts", items, item => CreateCallout(doc, (JObject)item, units));
             return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} callouts.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object CreateCallout(Document doc, JObject item)
+        private static object CreateCallout(Document doc, JObject item, WireUnits units)
         {
             var parent = DocumentationUtils.GetElement<View>(doc, DocumentationUtils.ReadId(item, "parentViewId"))
                          ?? throw new ArgumentException("'parentViewId' does not refer to a view.");
             if (parent.IsTemplate)
                 throw new ArgumentException("'parentViewId' must not be a view template.");
 
-            var min = DocumentationUtils.ReadPointMm(item["min"])
+            var min = units.ReadPoint(item["min"])
                       ?? throw new ArgumentException("'min' is required (mm).");
-            var max = DocumentationUtils.ReadPointMm(item["max"])
+            var max = units.ReadPoint(item["max"])
                       ?? throw new ArgumentException("'max' is required (mm).");
 
             var callout = ViewSection.CreateCallout(doc, parent.Id, ResolveCalloutType(doc, parent, item), min, max);
@@ -54,14 +55,16 @@ namespace RevitMCPCommandSet.Services.Views
                 callout.ViewTemplateId = template.Id;
             }
 
-            return new
+            var result = new JObject
             {
-                viewId = callout.Id.GetValue(),
-                name = callout.Name,
-                viewType = callout.ViewType.ToString(),
-                parentViewId = parent.Id.GetValue(),
-                scale = callout.Scale
+                ["viewId"] = callout.Id.GetValue(),
+                ["name"] = callout.Name,
+                ["viewType"] = callout.ViewType.ToString(),
+                ["parentViewId"] = parent.Id.GetValue(),
+                ["scale"] = callout.Scale
             };
+            if (units.IsImperial) result["units"] = "ft";
+            return result;
         }
 
         /// <summary>

@@ -8,6 +8,7 @@ using RegisterGeometry;
 using RevitMCPCommandSet.Models.DataExtraction.Register;
 using RevitMCPCommandSet.Services.DataExtraction.Register;
 using RevitMCPCommandSet.Services.DataExtraction.Register.Beam;
+using RevitMCPCommandSet.Utils;
 using RevitMCPSDK.API.Interfaces;
 using ElementIdAlias = RevitMCPCommandSet.Utils.ElementIdExtensions;
 using RPhaseFilter = RevitMCPCommandSet.Services.DataExtraction.Register.PhaseFilter;
@@ -269,6 +270,9 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
                 }
             }
 
+            var wireUnits = WireUnits.Resolve(document);
+            RegisterRecordScaler.ScaleColumnWallRecords(buildResult.Records, wireUnits);
+
             // 8. Snapshot, filter summary, page info.
             var snapshot = RegisterSnapshotFactory.Build(
                 document,
@@ -303,6 +307,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.ColumnWallExtraction
                 Records = buildResult.Records,
                 Warnings = warnings,
                 Page = pageInfo,
+                Units = wireUnits.IsImperial ? "ft" : null,
             };
         }
 

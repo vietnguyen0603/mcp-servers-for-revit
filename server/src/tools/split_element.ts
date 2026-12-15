@@ -20,7 +20,7 @@ export const splitElementSchema = z.object(splitElementShape).superRefine((value
 export type SplitElementArgs = z.infer<typeof splitElementSchema>;
 
 export function registerSplitElementTool(server: McpServer) {
-  server.tool("split_element", "Split structural framing or braces at fractions, points, or detected supports; all points, offsets, widths and lengths are millimetres. dryRun defaults to true and reports planned splits without changing the model.", splitElementShape, async (args) => {
+  server.tool("split_element", "Split structural framing or braces at fractions, points, or detected supports; all points, offsets, widths and lengths use the active wire unit (millimetres for metric projects, feet for imperial projects). dryRun defaults to true and reports planned splits without changing the model.", splitElementShape, async (args) => {
     if (args.mode === "fraction" && !args.items && args.fraction === undefined) return { content: [{ type: "text" as const, text: "split_element: fraction mode requires items or fraction." }], isError: true };
     if (args.mode === "point" && !args.point) return { content: [{ type: "text" as const, text: "split_element: point mode requires point." }], isError: true };
     return sendDocumentationCommand("split_element", args, 600000);

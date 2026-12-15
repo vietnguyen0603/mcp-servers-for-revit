@@ -12,5 +12,5 @@ export const getRebarDataSchema = z.object(getRebarDataShape);
 export type GetRebarDataArgs = z.infer<typeof getRebarDataSchema>;
 
 export function registerGetRebarDataTool(server: McpServer) {
-  server.tool("get_rebar_data", "Read rebar hosted by structural elements, including lengths in millimetres, quantities, shapes, covers and bounding boxes in millimetres. verify adds host/bar geometry and zero-length checks.", getRebarDataShape, async (args) => sendDocumentationCommand("get_rebar_data", args, 300000));
+  server.tool("get_rebar_data", "Read rebar hosted by structural elements, including lengths, covers and bounding boxes in the active wire unit (millimetres for metric projects, feet for imperial projects), quantities and shapes. verify adds host/bar geometry and zero-length checks.", getRebarDataShape, async (args) => sendDocumentationCommand("get_rebar_data", args, 300000));
 }

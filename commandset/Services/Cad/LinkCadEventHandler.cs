@@ -17,6 +17,7 @@ namespace RevitMCPCommandSet.Services.Cad
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var path = parameters.Value<string>("path")?.Trim();
             if (string.IsNullOrEmpty(path))
                 throw new ArgumentException("'path' is required.");
@@ -55,7 +56,7 @@ namespace RevitMCPCommandSet.Services.Cad
             };
             ApplyUnits(options, parameters);
 
-            var insertion = DocumentationUtils.ReadPointMm(parameters["insertionPoint"]);
+            var insertion = units.ReadPoint(parameters["insertionPoint"]);
             if (insertion != null)
             {
                 if (positioning != "origin")
@@ -108,7 +109,7 @@ namespace RevitMCPCommandSet.Services.Cad
                     var offset = parameters.Value<double?>("baseOffset");
                     if (offset != null)
                         SetParameter(instance, BuiltInParameter.IMPORT_BASE_LEVEL_OFFSET,
-                            DocumentationUtils.MmToFeet(offset.Value), "Base Offset", warnings);
+                            units.ToInternal(offset.Value), "Base Offset", warnings);
                 }
                 else if (level != null)
                 {
@@ -160,8 +161,7 @@ namespace RevitMCPCommandSet.Services.Cad
             var typeId = instance.GetTypeId();
             var baseLevelId = instance.get_Parameter(BuiltInParameter.IMPORT_BASE_LEVEL)?.AsElementId();
             var layers = CadUtils.Layers(instance);
-            return Ok($"{(import ? "Imported" : "Linked")} '{System.IO.Path.GetFileName(path)}' as instance {instance.Id.GetValue()} " +
-                      $"({layers.Count} layers) in '{view.Name}'.", new
+            var result = JObject.FromObject(new
             {
                 importInstanceId = instance.Id.GetValue(),
                 cadLinkTypeId = typeId.GetValue(),
@@ -174,12 +174,15 @@ namespace RevitMCPCommandSet.Services.Cad
                     ? (doc.GetElement(baseLevelId) as Level)?.Name
                     : null,
                 pinned = instance.Pinned,
-                transform = CadUtils.TransformInfo(instance.GetTotalTransform()),
+                transform = CadUtils.TransformInfo(instance.GetTotalTransform(), units),
                 layerCount = layers.Count,
                 layers,
                 hiddenLayers = hidden,
                 warnings
             });
+            if (units.IsImperial) result["units"] = units.WireUnit;
+            return Ok($"{(import ? "Imported" : "Linked")} '{System.IO.Path.GetFileName(path)}' as instance {instance.Id.GetValue()} " +
+                      $"({layers.Count} layers) in '{view.Name}'.", result);
         }
 
         private static void SetParameter(Element element, BuiltInParameter id, object value, string label, List<string> warnings)

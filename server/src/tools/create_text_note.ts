@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
-import { point3LengthSchema, positiveLengthSchema } from "../utils/lengthInput.js";
+import { wirePoint3LengthSchema as point3LengthSchema, wirePositiveLengthSchema as positiveLengthSchema } from "../utils/lengthInput.js";
 
 /** One text-note leader; points are millimetres in the same coordinates as the note location. */
 export const textNoteLeaderSchema = z
@@ -49,7 +49,7 @@ export const textNoteFormatSchema = z
 export function registerCreateTextNoteTool(server: McpServer) {
   server.tool(
     "create_text_note",
-    "Create text notes, optionally with leaders and formatting, in a view or on a sheet. Location is the top-left of the text box (for Left alignment) in model millimetres for model views and in sheet millimetres for sheets and drafting views. Width is the paper width in millimetres; omit it for a single unwrapped line. Separate paragraphs (list items) with line breaks. " +
+    "Create text notes, optionally with leaders and formatting, in a view or on a sheet. Location is the top-left of the text box (for Left alignment) in the active wire unit for model views (millimetres for metric projects, feet for imperial projects) and in sheet millimetres for sheets and drafting views. Width is the paper width in millimetres; omit it for a single unwrapped line. Separate paragraphs (list items) with line breaks. " +
       "Leaders: each leader goes from the text's Left or Right side (default: the side facing 'end') to 'end' (the arrowhead on the geometry, mm, same coordinates as location). For the typical-detail style (horizontal shoulder then angled leader) omit 'elbow' and a short horizontal shoulder level with the first text line is created; or give 'elbow' explicitly. Arc leaders ignore elbow. " +
       "leaderLeftAttachment/leaderRightAttachment pick the text line the leader attaches to. format applies bold/italic/underline/allCaps/list to the whole note; headingLines bolds+underlines the first N paragraphs and the list then numbers only the rest (NOTES blocks). Pick the text type by textNoteTypeId or textNoteTypeName (list them with list_drafting_types). Points accept millimetre numbers or strings with units (2'-9\", 3/4\", 300mm). fitWidth sizes the box to the unwrapped text; measure returns extents {paper:{width,height}, model:{width,height}, bbox, box corners, lineCount, wrapped} (see also measure_text_notes). Returns textNoteId and leaderCount per note.",
     {

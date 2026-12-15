@@ -21,6 +21,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var view = DocumentationUtils.GetElement<View>(doc, DocumentationUtils.ReadId(parameters, "viewId"))
                        ?? uiDoc.ActiveView;
             if (view.IsTemplate || view is ViewSheet || view is ViewSchedule || view is ViewDrafting)
@@ -42,20 +43,20 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
 
             var items = DocumentationUtils.RequireArray(parameters, "targets");
             var results = DocumentationUtils.RunBatch(doc, isCoordinate ? "MCP: Create Spot Coordinates" : "MCP: Create Spot Elevations",
-                items, item => CreateSpot(doc, view, (JObject)item, isCoordinate, spotType));
+                items, item => CreateSpot(doc, view, (JObject)item, isCoordinate, spotType, units));
 
             return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} spot {(isCoordinate ? "coordinates" : "elevations")}.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object CreateSpot(Document doc, View view, JObject item, bool isCoordinate, SpotDimensionType spotType)
+        private static object CreateSpot(Document doc, View view, JObject item, bool isCoordinate, SpotDimensionType spotType, WireUnits units)
         {
             var elementId = DocumentationUtils.ReadId(item, "elementId")
                             ?? throw new ArgumentException("'elementId' is required.");
             var element = doc.GetElement(elementId.ToRevitElementId())
                           ?? throw new ArgumentException($"Element {elementId} not found.");
 
-            var requested = DocumentationUtils.ReadPointMm(item["point"]);
+            var requested = units.ReadPoint(item["point"]);
             var hint = requested ?? LocationHint(element, view);
             var (reference, origin) = FindFace(element, view, hint, requested != null)
                                       ?? throw new InvalidOperationException("No suitable face reference found on the element in this view.");
@@ -63,8 +64,8 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             var hasLeader = item.Value<bool?>("hasLeader") ?? false;
             var leaderLength = DocumentationUtils.MmToFeet(DefaultLeaderPaperMm * view.Scale);
             var diagonal = (view.RightDirection + view.UpDirection).Normalize();
-            var bend = DocumentationUtils.ReadPointMm(item["bend"]) ?? origin + diagonal * (leaderLength / 2);
-            var end = DocumentationUtils.ReadPointMm(item["leaderEnd"]) ?? origin + diagonal * leaderLength;
+            var bend = units.ReadPoint(item["bend"]) ?? origin + diagonal * (leaderLength / 2);
+            var end = units.ReadPoint(item["leaderEnd"]) ?? origin + diagonal * leaderLength;
 
             var spot = isCoordinate
                 ? doc.Create.NewSpotCoordinate(view, reference, origin, bend, end, origin, hasLeader)
@@ -75,12 +76,15 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             if (spotType != null)
                 spot.ChangeTypeId(spotType.Id);
 
-            return new
+            var result = JObject.FromObject(new
             {
                 elementId,
                 spotId = spot.Id.GetValue(),
-                origin = DocumentationUtils.PointToMm(origin)
-            };
+                origin = units.Point(origin)
+            });
+            if (units.IsImperial)
+                result["units"] = units.WireUnit;
+            return result;
         }
 
         private static XYZ LocationHint(Element element, View view)

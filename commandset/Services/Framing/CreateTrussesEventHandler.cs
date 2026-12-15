@@ -23,30 +23,34 @@ namespace RevitMCPCommandSet.Services.Framing
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "trusses");
             var anyTruss = new FilteredElementCollector(doc).OfClass(typeof(FamilySymbol))
                 .OfCategory(BuiltInCategory.OST_Truss).FirstElementId();
             if (anyTruss == null || anyTruss == ElementId.InvalidElementId)
                 throw new InvalidOperationException(LoadHint);
 
-            var trussLookup = new FramingLookup(doc, BuiltInCategory.OST_Truss, "Structural Trusses");
-            var framingLookup = new FramingLookup(doc, BuiltInCategory.OST_StructuralFraming, "Structural Framing");
+            var trussLookup = new FramingLookup(doc, units, BuiltInCategory.OST_Truss, "Structural Trusses");
+            var framingLookup = new FramingLookup(doc, units, BuiltInCategory.OST_StructuralFraming, "Structural Framing");
             var results = DocumentationUtils.RunBatch(doc, "MCP: Create Trusses", items,
-                item => Create(doc, trussLookup, framingLookup, (JObject)item));
+                item => Create(doc, units, trussLookup, framingLookup, (JObject)item));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (units.IsImperial)
+                summary["units"] = "ft";
             return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} trusses.",
-                DocumentationUtils.Summarize(results));
+                summary);
         }
 
-        private static object Create(Document doc, FramingLookup trussLookup, FramingLookup framingLookup, JObject item)
+        private static object Create(Document doc, WireUnits units, FramingLookup trussLookup, FramingLookup framingLookup, JObject item)
         {
             var symbol = trussLookup.ResolveType(item);
             var level = trussLookup.ResolveLevel(item["level"], "level");
-            var startOffset = FramingLookup.ReadMm(item, "startOffset") ?? 0;
-            var endOffset = FramingLookup.ReadMm(item, "endOffset") ?? startOffset;
+            var startOffset = trussLookup.ReadMm(item, "startOffset") ?? 0;
+            var endOffset = trussLookup.ReadMm(item, "endOffset") ?? startOffset;
             var warnings = new List<string>();
 
-            var start = FramingLookup.RequireXy(item, "start", level.Elevation + startOffset);
-            var end = FramingLookup.RequireXy(item, "end", level.Elevation + endOffset);
+            var start = trussLookup.RequireXy(item, "start", level.Elevation + startOffset);
+            var end = trussLookup.RequireXy(item, "end", level.Elevation + endOffset);
             var planLength = new XYZ(end.X - start.X, end.Y - start.Y, 0).GetLength();
             if (planLength < doc.Application.ShortCurveTolerance)
                 throw new ArgumentException("Truss start and end must differ in plan (a truss line cannot be vertical).");
@@ -95,7 +99,7 @@ namespace RevitMCPCommandSet.Services.Framing
             if (!string.IsNullOrWhiteSpace(justification))
                 SetChoice(truss, BuiltInParameter.TRUSS_ELEMENT_BEARING_JUST_PARAM, justification, new[] { "top", "center", "bottom" }, "bearingJustification", warnings);
 
-            var height = FramingLookup.ReadMm(item, "height");
+            var height = trussLookup.ReadMm(item, "height");
             if (height.HasValue)
             {
                 if (height.Value <= 0)
@@ -126,14 +130,16 @@ namespace RevitMCPCommandSet.Services.Framing
                 ["id"] = truss.Id.GetValue(),
                 ["typeId"] = symbol.Id.GetValue(),
                 ["level"] = level.Name,
-                ["startOffset"] = DocumentationUtils.FeetToMm(startOffset),
-                ["endOffset"] = DocumentationUtils.FeetToMm(endOffset),
-                ["span"] = DocumentationUtils.FeetToMm(line.Length),
+                ["startOffset"] = units.FromInternal(startOffset),
+                ["endOffset"] = units.FromInternal(endOffset),
+                ["span"] = units.FromInternal(line.Length),
                 ["memberCount"] = members.Count
             };
+            if (units.IsImperial)
+                result["units"] = "ft";
             var actualHeight = truss.get_Parameter(BuiltInParameter.TRUSS_HEIGHT);
             if (actualHeight != null && actualHeight.StorageType == StorageType.Double)
-                result["height"] = DocumentationUtils.FeetToMm(actualHeight.AsDouble());
+                result["height"] = units.FromInternal(actualHeight.AsDouble());
             if (scope == "instance" && memberTypes.Count > 0)
                 result["membersRetyped"] = changed;
             if (warnings.Count > 0)

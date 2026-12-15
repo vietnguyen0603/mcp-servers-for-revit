@@ -26,13 +26,13 @@ export const familyTypeItemSchema = z
       .record(z.string().min(1).max(256), parameterValue)
       .optional()
       .describe(
-        "Type parameters to set. Numbers on length parameters are millimetres (e.g. {d:1000, bf:1000, tw:20, tf:20} for a welded I, {b:600, h:800} for a concrete beam, {Width:4000, Length:5500, 'Foundation Thickness':1500} for a footing); strings use Revit's display format"
+        "Type parameters to set. Numbers on length parameters use the active wire unit (millimetres for metric projects, feet for imperial projects; e.g. {d:1000, bf:1000, tw:20, tf:20} for a welded I, {b:600, h:800} for a concrete beam, {Width:4000, Length:5500, 'Foundation Thickness':1500} for a footing); strings use Revit's display format"
       ),
     thickness: z
       .number()
       .positive()
       .optional()
-      .describe("Wall/floor/roof/ceiling types: total thickness in mm (the core layer absorbs the change)"),
+      .describe("Wall/floor/roof/ceiling types: total thickness in the active wire unit (the core layer absorbs the change)"),
     ifExists: z
       .enum(["update", "reuse", "error"])
       .optional()
@@ -53,8 +53,8 @@ export type FamilyTypeItem = z.infer<typeof familyTypeItemSchema>;
 export function registerCreateFamilyTypeTool(server: McpServer) {
   server.tool(
     "create_family_type",
-    "Create sized types by duplicating an existing family or system type and setting its type parameters - the step every structural model needs before placing elements: welded/rolled steel sections (WWF: d, bf, tw, tf), concrete columns and beams (b, h), footings/pile caps (Width, Length, Foundation Thickness), piles, and floor/wall/roof thickness (thickness, mm). " +
-      "Lengths given as numbers are millimetres. Re-running with the same newName updates the existing type (idempotent). Each item reports typeId, applied parameters and warnings. strict (default true): an item naming a parameter the type does not have fails before anything is created, and the error lists the type's parameters; strict:false creates the type anyway and only warns. Load the family first with load_family. " +
+    "Create sized types by duplicating an existing family or system type and setting its type parameters - the step every structural model needs before placing elements: welded/rolled steel sections (WWF: d, bf, tw, tf), concrete columns and beams (b, h), footings/pile caps (Width, Length, Foundation Thickness), piles, and floor/wall/roof thickness. " +
+      "Lengths given as numbers use the active wire unit (millimetres for metric projects, feet for imperial projects). Re-running with the same newName updates the existing type (idempotent). Each item reports typeId, applied parameters and warnings. strict (default true): an item naming a parameter the type does not have fails before anything is created, and the error lists the type's parameters; strict:false creates the type anyway and only warns. Load the family first with load_family. " +
       "For hundreds of types pass a local dataFile (JSON/JSONL/CSV; in CSV put parameters as JSON text, e.g. a column parameters = {\"b\":300,\"h\":600}, or as dotted headers parameters.b, parameters.h). Sent in chunks of 300, one undo step per chunk.",
     {
       types: z.array(familyTypeItemSchema).min(1).max(500).optional().describe("Types to create or update"),

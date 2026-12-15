@@ -7,7 +7,7 @@ export function registerPlaceViewportTool(server: McpServer) {
   server.tool(
     "place_viewport",
     "Place views on sheets. Ordinary views become viewports centred at `center`; schedules become schedule instances with their top-left corner at `center`. Sheet coordinates are millimetres and default to the centre of the sheet. A non-legend view can only be placed on one sheet. " +
-      "Optionally, in the same step, anchor a view point (view model mm) to an exact sheet point and set the detail number; use update_viewports to change viewports that are already placed.",
+      "Optionally, in the same step, anchor a view point (in the active wire unit for model space) to an exact sheet point in millimetres and set the detail number; use update_viewports to change viewports that are already placed.",
     {
       viewports: z
         .array(

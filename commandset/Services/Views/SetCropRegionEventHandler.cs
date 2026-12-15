@@ -21,13 +21,14 @@ namespace RevitMCPCommandSet.Services.Views
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "views");
-            var results = DocumentationUtils.RunBatch(doc, "MCP: Set Crop Regions", items, item => SetCrop(doc, (JObject)item));
+            var results = DocumentationUtils.RunBatch(doc, "MCP: Set Crop Regions", items, item => SetCrop(doc, (JObject)item, units));
             return Ok($"Updated {results.Count(r => r.Value<bool>("success"))} of {results.Count} views.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object SetCrop(Document doc, JObject item)
+        private static object SetCrop(Document doc, JObject item, WireUnits units)
         {
             var view = DocumentationUtils.GetElement<View>(doc, DocumentationUtils.ReadId(item, "viewId"))
                        ?? throw new ArgumentException("'viewId' does not refer to a view.");
@@ -51,9 +52,9 @@ namespace RevitMCPCommandSet.Services.Views
 
             if (rectangle != null)
             {
-                var a = DocumentationUtils.ReadPointMm(rectangle["min"])
+                var a = units.ReadPoint(rectangle["min"])
                         ?? throw new ArgumentException("'rectangle.min' is required (mm).");
-                var b = DocumentationUtils.ReadPointMm(rectangle["max"])
+                var b = units.ReadPoint(rectangle["max"])
                         ?? throw new ArgumentException("'rectangle.max' is required (mm).");
                 if (view is ViewPlan)
                 {
@@ -74,7 +75,9 @@ namespace RevitMCPCommandSet.Services.Views
             }
             else if (fitIds != null && fitIds.Count > 0)
             {
-                var margin = DocumentationUtils.MmToFeet(item.Value<double?>("marginMm") ?? DefaultMarginMm);
+                var margin = item.Value<double?>("marginMm") is double requestedMargin
+                    ? units.ToInternal(requestedMargin)
+                    : DocumentationUtils.MmToFeet(DefaultMarginMm);
                 var inverse = transform.Inverse;
                 var points = new List<XYZ>();
                 var missing = new List<long>();
@@ -134,27 +137,29 @@ namespace RevitMCPCommandSet.Services.Views
                 var manager = view.GetCropRegionShapeManager()
                               ?? throw new InvalidOperationException($"View '{view.Name}' has no annotation crop.");
                 if (offsets.Value<double?>("left") is double left)
-                    manager.LeftAnnotationCropOffset = DocumentationUtils.MmToFeet(left);
+                    manager.LeftAnnotationCropOffset = units.ToInternal(left);
                 if (offsets.Value<double?>("right") is double right)
-                    manager.RightAnnotationCropOffset = DocumentationUtils.MmToFeet(right);
+                    manager.RightAnnotationCropOffset = units.ToInternal(right);
                 if (offsets.Value<double?>("top") is double top)
-                    manager.TopAnnotationCropOffset = DocumentationUtils.MmToFeet(top);
+                    manager.TopAnnotationCropOffset = units.ToInternal(top);
                 if (offsets.Value<double?>("bottom") is double bottom)
-                    manager.BottomAnnotationCropOffset = DocumentationUtils.MmToFeet(bottom);
+                    manager.BottomAnnotationCropOffset = units.ToInternal(bottom);
             }
 
             var result = view.CropBox;
-            return new
+            var response = new JObject
             {
-                viewId = view.Id.GetValue(),
-                name = view.Name,
-                cropActive = view.CropBoxActive,
-                cropVisible = view.CropBoxVisible,
-                localMin = new { x = DocumentationUtils.FeetToMm(result.Min.X), y = DocumentationUtils.FeetToMm(result.Min.Y) },
-                localMax = new { x = DocumentationUtils.FeetToMm(result.Max.X), y = DocumentationUtils.FeetToMm(result.Max.Y) },
-                widthMm = DocumentationUtils.FeetToMm(result.Max.X - result.Min.X),
-                heightMm = DocumentationUtils.FeetToMm(result.Max.Y - result.Min.Y)
+                ["viewId"] = view.Id.GetValue(),
+                ["name"] = view.Name,
+                ["cropActive"] = view.CropBoxActive,
+                ["cropVisible"] = view.CropBoxVisible,
+                ["localMin"] = new JObject { ["x"] = units.FromInternal(result.Min.X), ["y"] = units.FromInternal(result.Min.Y) },
+                ["localMax"] = new JObject { ["x"] = units.FromInternal(result.Max.X), ["y"] = units.FromInternal(result.Max.Y) },
+                [units.Key("widthMm")] = units.FromInternal(result.Max.X - result.Min.X),
+                [units.Key("heightMm")] = units.FromInternal(result.Max.Y - result.Min.Y)
             };
+            if (units.IsImperial) response["units"] = "ft";
+            return response;
         }
 
         private static IEnumerable<XYZ> Corners(BoundingBoxXYZ box)

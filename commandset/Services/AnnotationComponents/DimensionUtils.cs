@@ -64,7 +64,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         ///     Each property is set independently; failures are returned as
         ///     warnings instead of aborting. Returns the number of values applied.
         /// </summary>
-        public static int ApplyText(Dimension dimension, JToken item, List<string> warnings)
+        public static int ApplyText(Dimension dimension, JToken item, List<string> warnings, WireUnits units)
         {
             var applied = 0;
             var segmentCount = dimension.NumberOfSegments;
@@ -75,16 +75,16 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 {
                     for (var i = 0; i < segmentCount; i++)
                         applied += ApplyFields(new SegmentText(dimension, dimension.Segments.get_Item(i)), text,
-                            $"segment {i}", warnings, includePlacement: false);
+                            $"segment {i}", warnings, units, includePlacement: false);
                     if (IsSet(text["position"]))
                         warnings.Add("text.position is ignored on a multi-segment dimension; use segments[].position.");
                     if (IsSet(text["leader"]))
                         applied += ApplyPlacement(new DimensionText(dimension), new JObject { ["leader"] = text["leader"] },
-                            "dimension", warnings);
+                            "dimension", warnings, units);
                 }
                 else
                 {
-                    applied += ApplyFields(new DimensionText(dimension), text, "dimension", warnings);
+                    applied += ApplyFields(new DimensionText(dimension), text, "dimension", warnings, units);
                 }
             }
 
@@ -102,7 +102,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     ITextTarget target = segmentCount > 1
                         ? new SegmentText(dimension, dimension.Segments.get_Item(index.Value))
                         : new DimensionText(dimension);
-                    applied += ApplyFields(target, token, $"segment {index}", warnings);
+                    applied += ApplyFields(target, token, $"segment {index}", warnings, units);
                 }
             }
 
@@ -110,23 +110,26 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         }
 
         /// <summary>Id, type, segment count, values (mm) and referenced element ids of a dimension.</summary>
-        public static JObject Describe(Document doc, Dimension dimension)
+        public static JObject Describe(Document doc, Dimension dimension, WireUnits units)
         {
             var count = dimension.NumberOfSegments;
             var values = count > 1
                 ? dimension.Segments.Cast<DimensionSegment>().Select(s => s.Value).ToList()
                 : new List<double?> { dimension.Value };
 
-            return new JObject
+            var result = new JObject
             {
                 ["id"] = dimension.Id.GetValue(),
                 ["typeId"] = dimension.GetTypeId().GetValue(),
                 ["typeName"] = doc.GetElement(dimension.GetTypeId())?.Name,
                 ["segmentCount"] = Math.Max(count, 1),
-                ["valuesMm"] = new JArray(values.Select(v => v.HasValue ? (object)DocumentationUtils.FeetToMm(v.Value) : null)),
+                [units.Key("valuesMm")] = new JArray(values.Select(v => v.HasValue ? (object)units.FromInternal(v.Value) : null)),
                 ["referencedElementIds"] = new JArray(dimension.References.Cast<Reference>()
                     .Select(r => r.ElementId.GetValue()).Distinct())
             };
+            if (units.IsImperial)
+                result["units"] = units.WireUnit;
+            return result;
         }
 
         /// <summary>Throws when a dimension has fewer than 2 references or measures 0.</summary>
@@ -145,7 +148,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
 
         private static bool IsSet(JToken token) => token != null && token.Type != JTokenType.Null;
 
-        private static int ApplyFields(ITextTarget target, JObject fields, string label, List<string> warnings,
+        private static int ApplyFields(ITextTarget target, JObject fields, string label, List<string> warnings, WireUnits units,
             bool includePlacement = true)
         {
             var applied = 0;
@@ -169,7 +172,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             }
 
             if (includePlacement)
-                applied += ApplyPlacement(target, fields, label, warnings);
+                applied += ApplyPlacement(target, fields, label, warnings, units);
             return applied;
         }
 
@@ -178,15 +181,15 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         ///     plane) and then 'leader', so an explicit leader setting wins over
         ///     whatever Revit chooses when the text moves.
         /// </summary>
-        private static int ApplyPlacement(ITextTarget target, JObject fields, string label, List<string> warnings)
+        private static int ApplyPlacement(ITextTarget target, JObject fields, string label, List<string> warnings, WireUnits units)
         {
             var applied = 0;
             if (IsSet(fields["position"]))
             {
                 try
                 {
-                    var point = DocumentationUtils.ReadPointMm(fields["position"])
-                                ?? throw new ArgumentException("'position' must be a point {x, y, z?} in mm.");
+                    var point = units.ReadPoint(fields["position"])
+                                ?? throw new ArgumentException($"'position' must be a point {{x, y, z?}} in {units.WireUnit}.");
                     var view = target.Owner.Document.GetElement(target.Owner.OwnerViewId) as View;
                     target.SetPosition(view != null ? DetailGeometry.Project(view, point) : point);
                     applied++;

@@ -12,19 +12,22 @@ namespace RevitMCPCommandSet.Services.Views
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var actions = DocumentationUtils.RequireArray(parameters, "actions");
             var results = DocumentationUtils.RunBatch(doc, "MCP: Manage Scope Boxes", actions,
-                action => RunAction(doc, action as JObject ?? throw new ArgumentException("Each action must be an object.")));
+                action => RunAction(doc, action as JObject ?? throw new ArgumentException("Each action must be an object."), units));
             return Ok($"Completed {results.Count(result => result.Value<bool>("success"))} of {results.Count} scope box actions.",
                 new { results });
         }
 
-        private static object RunAction(Document doc, JObject action)
+        private static object RunAction(Document doc, JObject action, WireUnits units)
         {
             switch (action.Value<string>("action")?.Trim().ToLowerInvariant())
             {
                 case "list":
-                    return new { scopeBoxes = ScopeBoxes(doc).Select(Describe).ToList() };
+                    var result = new JObject { ["scopeBoxes"] = JArray.FromObject(ScopeBoxes(doc).Select(box => Describe(box, units)).ToList()) };
+                    if (units.IsImperial) result["units"] = "ft";
+                    return result;
                 case "resize":
                     return Resize(doc, action);
                 case "delete":
@@ -89,17 +92,17 @@ namespace RevitMCPCommandSet.Services.Views
                 : null;
         }
 
-        private static object Describe(Element scopeBox)
+        private static object Describe(Element scopeBox, WireUnits units)
         {
             var box = scopeBox.get_BoundingBox(null);
-            return new
+            return new JObject
             {
-                id = scopeBox.Id.GetValue(),
-                name = scopeBox.Name,
-                bboxMm = box == null ? null : new
+                ["id"] = scopeBox.Id.GetValue(),
+                ["name"] = scopeBox.Name,
+                [units.Key("bboxMm")] = box == null ? null : new JObject
                 {
-                    min = DocumentationUtils.PointToMm(box.Min),
-                    max = DocumentationUtils.PointToMm(box.Max)
+                    ["min"] = JToken.FromObject(units.Point(box.Min)),
+                    ["max"] = JToken.FromObject(units.Point(box.Max))
                 }
             };
         }

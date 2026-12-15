@@ -3,8 +3,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
 
 const pointSchema = z.object({
-  x: z.number().finite().describe("X in millimetres"),
-  y: z.number().finite().describe("Y in millimetres"),
+  x: z.number().finite().describe("X in the active wire unit"),
+  y: z.number().finite().describe("Y in the active wire unit"),
 }).strict();
 
 const actionSchema = z.discriminatedUnion("action", [
@@ -28,7 +28,7 @@ const actionSchema = z.discriminatedUnion("action", [
 export function registerManageScopeBoxesTool(server: McpServer) {
   server.tool(
     "manage_scope_boxes",
-    "List scope boxes as id, name and bboxMm {min,max}; resize a scope box by replacing supplied minMm and/or maxMm coordinates; or delete scope boxes and report deleted versus not-found ids. Resize fails when the scope box has no current bounding box. All coordinates are millimetres.",
+    "List scope boxes as id, name and bounding box {min,max}; resize a scope box by replacing supplied min/max coordinates; or delete scope boxes and report deleted versus not-found ids. Resize fails when the scope box has no current bounding box. Coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects).",
     { actions: z.array(actionSchema).min(1).max(100).describe("Actions run in order") },
     async (args) => sendDocumentationCommand("manage_scope_boxes", args)
   );

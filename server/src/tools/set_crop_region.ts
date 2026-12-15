@@ -38,7 +38,7 @@ const cropSchema = z
 export function registerSetCropRegionTool(server: McpServer) {
   server.tool(
     "set_crop_region",
-    "Set the rectangular crop region of views from an explicit rectangle or by fitting it to elements, and toggle crop, crop visibility and annotation crop. Any non-rectangular crop shape is reset when a new rectangle is applied; the crop depth (near/far clip) is preserved. All lengths in millimetres.",
+    "Set the rectangular crop region of views from an explicit rectangle or by fitting it to elements, and toggle crop, crop visibility and annotation crop. Any non-rectangular crop shape is reset when a new rectangle is applied; the crop depth (near/far clip) is preserved. Model lengths use the active wire unit (millimetres for metric projects, feet for imperial projects).",
     {
       views: z.array(cropSchema).min(1).max(200),
     },

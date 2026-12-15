@@ -18,16 +18,17 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var operations = DocumentationUtils.RequireArray(parameters, "operations");
 
             var results = DocumentationUtils.RunBatch(doc, "MCP: Modify Annotations", operations,
-                op => Apply(doc, (JObject)op));
+                op => Apply(doc, (JObject)op, units));
 
             return Ok($"Applied {results.Count(r => r.Value<bool>("success"))} of {results.Count} operations.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object Apply(Document doc, JObject op)
+        private static object Apply(Document doc, JObject op, WireUnits units)
         {
             var action = op.Value<string>("action") ?? throw new ArgumentException("'action' is required.");
             var elements = ReadElements(doc, op);
@@ -36,7 +37,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             switch (action)
             {
                 case "move":
-                    ElementTransformUtils.MoveElements(doc, ids, ReadVector(op, "delta"));
+                    ElementTransformUtils.MoveElements(doc, ids, ReadVector(op, "delta", units));
                     return new { action, elementIds = ids.Select(i => i.GetValue()) };
 
                 case "copy":
@@ -44,7 +45,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     var targets = CurveTargets(op);
                     if (targets == null)
                     {
-                        var copies = ElementTransformUtils.CopyElements(doc, ids, ReadVector(op, "delta"));
+                        var copies = ElementTransformUtils.CopyElements(doc, ids, ReadVector(op, "delta", units));
                         return new { action, elementIds = ids.Select(i => i.GetValue()), newIds = copies.Select(i => i.GetValue()) };
                     }
 
@@ -219,14 +220,14 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     foreach (var e in elements)
                     {
                         var itemWarnings = new List<string>();
-                        applied += DimensionUtils.ApplyText(Require<Dimension>(e, action), op, itemWarnings);
+                        applied += DimensionUtils.ApplyText(Require<Dimension>(e, action), op, itemWarnings, units);
                         warnings.AddRange(itemWarnings.Select(w => $"{e.Id.GetValue()}: {w}"));
                     }
                     if (applied == 0)
                         throw new ArgumentException("No dimension text was applied. " + string.Join(" ", warnings));
                     doc.Regenerate();
                     return new { action, elementIds = ids.Select(i => i.GetValue()), applied, warnings,
-                        dimensions = elements.Select(e => DimensionUtils.Describe(doc, (Dimension)e)) };
+                        dimensions = elements.Select(e => DimensionUtils.Describe(doc, (Dimension)e, units)) };
                 }
 
                 case "mirror":
@@ -327,10 +328,10 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             return match ?? throw new InvalidOperationException($"Copying element {source.Id.GetValue()} returned nothing.");
         }
 
-        private static XYZ ReadVector(JObject op, string name)
+        private static XYZ ReadVector(JObject op, string name, WireUnits units)
         {
-            var vector = DocumentationUtils.ReadPointMm(op[name])
-                         ?? throw new ArgumentException($"'{name}' must be a vector {{x, y, z?}} in mm.");
+            var vector = units.ReadPoint(op[name])
+                         ?? throw new ArgumentException($"'{name}' must be a vector {{x, y, z?}} in {units.WireUnit}.");
             if (vector.IsZeroLength())
                 throw new ArgumentException($"'{name}' is zero.");
             return vector;

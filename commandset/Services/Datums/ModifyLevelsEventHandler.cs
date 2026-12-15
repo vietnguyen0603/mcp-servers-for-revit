@@ -17,13 +17,14 @@ namespace RevitMCPCommandSet.Services.Datums
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "levels");
-            var results = DocumentationUtils.RunBatch(doc, "MCP: Modify Levels", items, item => Modify(doc, (JObject)item));
+            var results = DocumentationUtils.RunBatch(doc, "MCP: Modify Levels", items, item => Modify(doc, (JObject)item, units));
             return Ok($"Modified {results.Count(r => r.Value<bool>("success"))} of {results.Count} levels.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object Modify(Document doc, JObject item)
+        private static object Modify(Document doc, JObject item, WireUnits units)
         {
             var level = ResolveLevel(doc, item);
             var changed = new List<string>();
@@ -39,7 +40,7 @@ namespace RevitMCPCommandSet.Services.Datums
             var elevation = item.Value<double?>("elevation");
             if (elevation.HasValue)
             {
-                var feet = DocumentationUtils.MmToFeet(elevation.Value);
+                var feet = units.ToInternal(elevation.Value);
                 if (Math.Abs(level.Elevation - feet) > 1e-9)
                 {
                     level.Elevation = feet;
@@ -71,14 +72,16 @@ namespace RevitMCPCommandSet.Services.Datums
                     createdViews.Add(new JObject { ["id"] = view.Id.GetValue(), ["name"] = view.Name, ["type"] = "FloorPlan" });
             }
 
-            return new JObject
+            var result = new JObject
             {
                 ["levelId"] = level.Id.GetValue(),
                 ["name"] = level.Name,
-                ["elevation"] = DocumentationUtils.FeetToMm(level.Elevation),
+                ["elevation"] = units.FromInternal(level.Elevation),
                 ["changed"] = new JArray(changed),
                 ["createdViews"] = createdViews
             };
+            if (units.IsImperial) result["units"] = "ft";
+            return result;
         }
 
         internal static Level ResolveLevel(Document doc, JObject item)

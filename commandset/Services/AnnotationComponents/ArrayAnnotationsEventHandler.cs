@@ -19,15 +19,16 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var arrays = DocumentationUtils.RequireArray(parameters, "arrays");
             var results = DocumentationUtils.RunBatch(doc, "MCP: Array Annotations", arrays,
-                item => Apply(doc, (JObject)item));
+                item => Apply(doc, (JObject)item, units));
 
             return Ok($"Arrayed {results.Count(r => r.Value<bool>("success"))} of {results.Count} items.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object Apply(Document doc, JObject item)
+        private static object Apply(Document doc, JObject item, WireUnits units)
         {
             var elements = ReadSources(doc, item);
             var ids = elements.Select(e => e.Id).ToList();
@@ -40,7 +41,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             switch (mode)
             {
                 case "linear":
-                    offsets = LinearOffsets(view, item, out fit, out spacingMm);
+                    offsets = LinearOffsets(view, item, units, out fit, out spacingMm);
                     break;
                 case "points":
                     offsets = PointOffsets(view, elements, item);
@@ -59,25 +60,28 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 var offset = offsets[i];
                 if (offset.IsZeroLength())
                 {
-                    steps.Add(new { step = i + 1, offset = DocumentationUtils.PointToMm(offset), newIds = new long[0], original = true });
+                    steps.Add(new { step = i + 1, offset = units.Point(offset), newIds = new long[0], original = true });
                     continue;
                 }
 
                 var copies = ElementTransformUtils.CopyElements(doc, ids, offset).Select(id => id.GetValue()).ToList();
                 created += copies.Count;
-                steps.Add(new { step = i + 1, offset = DocumentationUtils.PointToMm(offset), newIds = copies });
+                steps.Add(new { step = i + 1, offset = units.Point(offset), newIds = copies });
             }
 
-            return new
+            var result = JObject.FromObject(new
             {
                 mode,
                 fit,
-                spacing = spacingMm,
+                spacing = units.IsImperial && spacingMm != null ? units.FromInternal(units.ToInternal(spacingMm.Value)) : spacingMm,
                 sourceIds = ids.Select(id => id.GetValue()),
                 viewId = view.Id.GetValue(),
                 createdCount = created,
                 steps
-            };
+            });
+            if (units.IsImperial)
+                result["units"] = units.WireUnit;
+            return result;
         }
 
         private static List<Element> ReadSources(Document doc, JObject item)
@@ -108,7 +112,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         ///     spacing = count steps of spacing; count = count members spread over the along length;
         ///     fill = as many steps of spacing as fit in the along length.
         /// </summary>
-        private static List<XYZ> LinearOffsets(View view, JObject item, out string fit, out double? spacingMm)
+        private static List<XYZ> LinearOffsets(View view, JObject item, WireUnits units, out string fit, out double? spacingMm)
         {
             XYZ vector;
             double? length = null;
@@ -120,7 +124,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             }
             else if (item["direction"] != null)
             {
-                var d = DocumentationUtils.ReadPointMm(item["direction"]);
+                var d = units.ReadPoint(item["direction"]);
                 var normal = view.ViewDirection.Normalize();
                 vector = d - normal.Multiply(normal.DotProduct(d));
             }
@@ -153,7 +157,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 case "spacing":
                     if (spacingMm == null || count == null)
                         throw new ArgumentException("fit 'spacing' needs 'spacing' and 'count'.");
-                    spacing = DocumentationUtils.MmToFeet(spacingMm.Value);
+                    spacing = units.ToInternal(spacingMm.Value);
                     copies = includeOriginal ? count.Value - 1 : count.Value;
                     break;
                 case "count":
@@ -163,13 +167,13 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     if (intervals < 1)
                         throw new ArgumentException("fit 'count' needs at least 2 members.");
                     spacing = length.Value / intervals;
-                    spacingMm = DocumentationUtils.FeetToMm(spacing);
+                    spacingMm = units.FromInternal(spacing);
                     copies = intervals;
                     break;
                 case "fill":
                     if (spacingMm == null || length == null)
                         throw new ArgumentException("fit 'fill' needs 'spacing' and 'along'.");
-                    spacing = DocumentationUtils.MmToFeet(spacingMm.Value);
+                    spacing = units.ToInternal(spacingMm.Value);
                     copies = (int)Math.Floor(length.Value / spacing + 1e-6);
                     break;
                 default:

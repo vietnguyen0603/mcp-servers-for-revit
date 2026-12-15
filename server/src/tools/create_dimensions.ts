@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
-import { point3LengthSchema } from "../utils/lengthInput.js";
+import { wirePoint3LengthSchema as point3LengthSchema } from "../utils/lengthInput.js";
 import { dimensionSegmentsTextSchema, dimensionTextSchema } from "../utils/dimensionSchemas.js";
 
 const referenceSchema = z

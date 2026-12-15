@@ -25,13 +25,14 @@ namespace RevitMCPCommandSet.Services.Views
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "views");
-            var results = DocumentationUtils.RunBatch(doc, "MCP: Set View Range", items, item => SetRange(doc, (JObject)item));
+            var results = DocumentationUtils.RunBatch(doc, "MCP: Set View Range", items, item => SetRange(doc, (JObject)item, units));
             return Ok($"Updated {results.Count(r => r.Value<bool>("success"))} of {results.Count} view ranges.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object SetRange(Document doc, JObject item)
+        private static object SetRange(Document doc, JObject item, WireUnits units)
         {
             var view = DocumentationUtils.GetElement<ViewPlan>(doc, DocumentationUtils.ReadId(item, "viewId"))
                        ?? throw new ArgumentException("'viewId' does not refer to a plan view.");
@@ -50,23 +51,25 @@ namespace RevitMCPCommandSet.Services.Views
                 if (levelKey != null && item[levelKey] != null && item[levelKey].Type != JTokenType.Null)
                     range.SetLevelId(plane, ResolveLevel(doc, item[levelKey], levelKey));
                 if (item.Value<double?>(offsetKey) is double offset)
-                    range.SetOffset(plane, DocumentationUtils.MmToFeet(offset));
+                    range.SetOffset(plane, units.ToInternal(offset));
             }
 
             view.SetViewRange(range);
 
             var applied = view.GetViewRange();
-            return new
+            var response = new JObject
             {
-                viewId = view.Id.GetValue(),
-                name = view.Name,
-                range = Planes.Select(p => new
+                ["viewId"] = view.Id.GetValue(),
+                ["name"] = view.Name,
+                ["range"] = new JArray(Planes.Select(p => new JObject
                 {
-                    plane = p.plane.ToString(),
-                    level = LevelName(doc, applied.GetLevelId(p.plane)),
-                    offsetMm = DocumentationUtils.FeetToMm(applied.GetOffset(p.plane))
-                }).ToList()
+                    ["plane"] = p.plane.ToString(),
+                    ["level"] = LevelName(doc, applied.GetLevelId(p.plane)),
+                    [units.Key("offsetMm")] = units.FromInternal(applied.GetOffset(p.plane))
+                }))
             };
+            if (units.IsImperial) response["units"] = "ft";
+            return response;
         }
 
         internal static ElementId ResolveLevel(Document doc, JToken token, string key)

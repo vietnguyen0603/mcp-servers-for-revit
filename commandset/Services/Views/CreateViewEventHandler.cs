@@ -19,13 +19,14 @@ namespace RevitMCPCommandSet.Services.Views
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "views");
-            var results = DocumentationUtils.RunBatch(doc, "MCP: Create Views", items, item => CreateView(uiDoc, (JObject)item));
+            var results = DocumentationUtils.RunBatch(doc, "MCP: Create Views", items, item => CreateView(uiDoc, (JObject)item, units));
             var summary = DocumentationUtils.Summarize(results);
             return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} views.", summary);
         }
 
-        private static object CreateView(UIDocument uiDoc, JObject item)
+        private static object CreateView(UIDocument uiDoc, JObject item, WireUnits units)
         {
             var doc = uiDoc.Document;
             var viewType = item.Value<string>("viewType");
@@ -43,10 +44,10 @@ namespace RevitMCPCommandSet.Services.Views
                     view = CreatePlan(doc, item, ViewFamily.StructuralPlan);
                     break;
                 case "section":
-                    view = CreateSection(doc, item);
+                    view = CreateSection(doc, item, units);
                     break;
                 case "elevation":
-                    view = CreateElevation(uiDoc, item);
+                    view = CreateElevation(uiDoc, item, units);
                     break;
                 case "threed":
                 case "3d":
@@ -62,13 +63,15 @@ namespace RevitMCPCommandSet.Services.Views
 
             ApplyCommonSettings(doc, view, item);
 
-            return new
+            var result = new JObject
             {
-                viewId = view.Id.GetValue(),
-                name = view.Name,
-                viewType = view.ViewType.ToString(),
-                scale = view.Scale
+                ["viewId"] = view.Id.GetValue(),
+                ["name"] = view.Name,
+                ["viewType"] = view.ViewType.ToString(),
+                ["scale"] = view.Scale
             };
+            if (units.IsImperial) result["units"] = "ft";
+            return result;
         }
 
         private static View CreatePlan(Document doc, JObject item, ViewFamily family)
@@ -82,12 +85,12 @@ namespace RevitMCPCommandSet.Services.Views
         ///     Section looking to the left of the line drawn from start to end
         ///     (Revit's convention), or to the right when <c>flip</c> is true.
         /// </summary>
-        private static View CreateSection(Document doc, JObject item)
+        private static View CreateSection(Document doc, JObject item, WireUnits units)
         {
             var line = item["sectionLine"] as JObject
                        ?? throw new ArgumentException("Section views require 'sectionLine' with 'start' and 'end' points (mm).");
-            var start = DocumentationUtils.ReadPointMm(line["start"]);
-            var end = DocumentationUtils.ReadPointMm(line["end"]);
+            var start = units.ReadPoint(line["start"]);
+            var end = units.ReadPoint(line["end"]);
             if (start == null || end == null)
                 throw new ArgumentException("'sectionLine' requires 'start' and 'end' points (mm).");
 
@@ -101,11 +104,13 @@ namespace RevitMCPCommandSet.Services.Views
                 throw new ArgumentException("'sectionLine' start and end must be different points.");
 
             var (defaultBottom, defaultTop) = DefaultVerticalRange(doc);
-            var bottom = item.Value<double?>("bottomElevation") is double b ? DocumentationUtils.MmToFeet(b) : defaultBottom;
-            var top = item.Value<double?>("topElevation") is double t ? DocumentationUtils.MmToFeet(t) : defaultTop;
+            var bottom = item.Value<double?>("bottomElevation") is double b ? units.ToInternal(b) : defaultBottom;
+            var top = item.Value<double?>("topElevation") is double t ? units.ToInternal(t) : defaultTop;
             if (top <= bottom)
                 throw new ArgumentException("'topElevation' must be greater than 'bottomElevation'.");
-            var depth = DocumentationUtils.MmToFeet(item.Value<double?>("depth") ?? DefaultSectionDepthMm);
+            var depth = item.Value<double?>("depth") is double requestedDepth
+                ? units.ToInternal(requestedDepth)
+                : DocumentationUtils.MmToFeet(DefaultSectionDepthMm);
             if (depth <= 0)
                 throw new ArgumentException("'depth' must be positive.");
 
@@ -130,10 +135,10 @@ namespace RevitMCPCommandSet.Services.Views
         ///     Places an elevation marker at <c>origin</c> on a plan view and
         ///     rotates it so the elevation looks along <c>lookDirection</c>.
         /// </summary>
-        private static View CreateElevation(UIDocument uiDoc, JObject item)
+        private static View CreateElevation(UIDocument uiDoc, JObject item, WireUnits units)
         {
             var doc = uiDoc.Document;
-            var origin = DocumentationUtils.ReadPointMm(item["origin"])
+            var origin = units.ReadPoint(item["origin"])
                          ?? throw new ArgumentException("Elevation views require 'origin' (mm).");
             var look = item["lookDirection"] is JObject dir
                 ? new XYZ(dir.Value<double>("x"), dir.Value<double>("y"), 0)

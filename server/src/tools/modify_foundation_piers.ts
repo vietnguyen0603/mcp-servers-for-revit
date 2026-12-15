@@ -28,7 +28,7 @@ const setSchema = z.object({
 export function registerModifyFoundationPiersTool(server: McpServer) {
   server.tool(
     "modify_foundation_piers",
-    "Modify structural foundation pier instances matching familyName, typeName, mark, and/or levelName. Set their type by typeId or familyName/typeName, and optionally set their lengthMm through lengthParameter. dryRun reports matches without changing them. All lengths are millimetres.",
+    "Modify structural foundation pier instances matching familyName, typeName, mark, and/or levelName. Set their type by typeId or familyName/typeName, and optionally set their lengthMm through lengthParameter. dryRun reports matches without changing them. Lengths use the active wire unit (millimetres for metric projects, feet for imperial projects).",
     {
       filter: filterSchema.describe("Every supplied criterion must match"),
       set: setSchema.describe("Changes to apply to each matching pier"),

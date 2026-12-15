@@ -21,6 +21,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var view = DetailGeometry.ResolveView(uiDoc, parameters);
 
             var kinds = parameters["kinds"]?.ToObject<List<string>>();
@@ -42,9 +43,9 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 .OrderBy(x => x.element.Id.GetValue())
                 .ToList();
 
-            var page = all.Skip(offset).Take(limit).Select(x => Describe(doc, x.element, x.kind)).ToList();
+            var page = all.Skip(offset).Take(limit).Select(x => Describe(doc, x.element, x.kind, units)).ToList();
 
-            return Ok($"Found {all.Count} annotation elements in '{view.Name}'; returned {page.Count}.", new
+            var response = JObject.FromObject(new
             {
                 viewId = view.Id.GetValue(),
                 viewName = view.Name,
@@ -57,6 +58,9 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 counts = all.GroupBy(x => x.kind).ToDictionary(g => g.Key, g => g.Count()),
                 elements = page
             });
+            if (units.IsImperial)
+                response["units"] = units.WireUnit;
+            return Ok($"Found {all.Count} annotation elements in '{view.Name}'; returned {page.Count}.", response);
         }
 
         private static string KindOf(Element e)
@@ -78,7 +82,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             }
         }
 
-        private static JObject Describe(Document doc, Element e, string kind)
+        private static JObject Describe(Document doc, Element e, string kind, WireUnits units)
         {
             var info = new JObject
             {
@@ -90,7 +94,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             // One element the API cannot describe must not fail the whole read.
             try
             {
-                DescribeDetails(doc, e, info);
+                DescribeDetails(doc, e, info, units);
             }
             catch (Exception ex)
             {
@@ -100,18 +104,18 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             return info;
         }
 
-        private static void DescribeDetails(Document doc, Element e, JObject info)
+        private static void DescribeDetails(Document doc, Element e, JObject info, WireUnits units)
         {
             switch (e)
             {
                 case DetailCurve curve:
                     info["lineStyle"] = (curve.LineStyle as GraphicsStyle)?.Name;
-                    DescribeCurve(info, curve.GeometryCurve);
+                    DescribeCurve(info, curve.GeometryCurve, units);
                     break;
 
                 case TextNote note:
                     info["text"] = note.Text?.TrimEnd('\r', '\n');
-                    info["location"] = JToken.FromObject(DocumentationUtils.PointToMm(note.Coord));
+                    info["location"] = JToken.FromObject(units.Point(note.Coord));
                     info["typeName"] = doc.GetElement(note.GetTypeId())?.Name;
                     info["width"] = Math.Round(note.Width * DocumentationUtils.MmPerFoot, 2);
                     info["horizontalAlignment"] = note.HorizontalAlignment.ToString();
@@ -122,13 +126,13 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     if (dim.NumberOfSegments > 1)
                     {
                         info["segments"] = new JArray(dim.Segments.Cast<DimensionSegment>()
-                            .Select(s => (object)(s.Value.HasValue ? DocumentationUtils.FeetToMm(s.Value.Value) : (double?)null)));
-                        info["value"] = DocumentationUtils.FeetToMm(
+                            .Select(s => (object)(s.Value.HasValue ? units.FromInternal(s.Value.Value) : (double?)null)));
+                        info["value"] = units.FromInternal(
                             dim.Segments.Cast<DimensionSegment>().Sum(s => s.Value ?? 0));
                     }
                     else
                     {
-                        info["value"] = dim.Value.HasValue ? DocumentationUtils.FeetToMm(dim.Value.Value) : (double?)null;
+                        info["value"] = dim.Value.HasValue ? units.FromInternal(dim.Value.Value) : (double?)null;
                     }
 
                     info["referencedIds"] = new JArray(dim.References.Cast<Reference>()
@@ -144,15 +148,15 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                         });
                     info["origins"] = dim.NumberOfSegments > 1
                         ? new JArray(dim.Segments.Cast<DimensionSegment>()
-                            .Select(s => JToken.FromObject(DocumentationUtils.PointToMm(s.Origin))))
-                        : new JArray(JToken.FromObject(DocumentationUtils.PointToMm(dim.Origin)));
+                            .Select(s => JToken.FromObject(units.Point(s.Origin))))
+                        : new JArray(JToken.FromObject(units.Point(dim.Origin)));
                     break;
 
                 case FilledRegion region:
                     info["typeName"] = doc.GetElement(region.GetTypeId())?.Name;
                     info["isMasking"] = region.IsMasking;
                     info["boundaries"] = new JArray(region.GetBoundaries().Select(loop =>
-                        new JArray(loop.Select(c => JToken.FromObject(DocumentationUtils.PointToMm(c.GetEndPoint(0)))))));
+                        new JArray(loop.Select(c => JToken.FromObject(units.Point(c.GetEndPoint(0)))))));
                     break;
 
                 case FamilyInstance instance:
@@ -160,12 +164,12 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     info["typeName"] = instance.Symbol?.Name;
                     if (instance.Location is LocationPoint lp)
                     {
-                        info["location"] = JToken.FromObject(DocumentationUtils.PointToMm(lp.Point));
+                        info["location"] = JToken.FromObject(units.Point(lp.Point));
                         info["rotationDeg"] = Math.Round(lp.Rotation * 180 / Math.PI, 3);
                     }
                     else if (instance.Location is LocationCurve lc)
                     {
-                        DescribeCurve(info, lc.Curve);
+                        DescribeCurve(info, lc.Curve, units);
                     }
                     break;
 
@@ -173,22 +177,22 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     var box = e.get_BoundingBox(doc.GetElement(e.OwnerViewId) as View);
                     if (box != null)
                     {
-                        info["min"] = JToken.FromObject(DocumentationUtils.PointToMm(box.Min));
-                        info["max"] = JToken.FromObject(DocumentationUtils.PointToMm(box.Max));
+                        info["min"] = JToken.FromObject(units.Point(box.Min));
+                        info["max"] = JToken.FromObject(units.Point(box.Max));
                     }
                     break;
             }
         }
 
-        private static void DescribeCurve(JObject info, Curve curve)
+        private static void DescribeCurve(JObject info, Curve curve, WireUnits units)
         {
             if (curve == null)
                 return;
             if (curve is Arc arc)
             {
                 info["shape"] = "arc";
-                info["center"] = JToken.FromObject(DocumentationUtils.PointToMm(arc.Center));
-                info["radius"] = DocumentationUtils.FeetToMm(arc.Radius);
+                info["center"] = JToken.FromObject(units.Point(arc.Center));
+                info["radius"] = units.FromInternal(arc.Radius);
             }
             else
             {
@@ -197,9 +201,9 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
 
             if (curve.IsBound)
             {
-                info["start"] = JToken.FromObject(DocumentationUtils.PointToMm(curve.GetEndPoint(0)));
-                info["end"] = JToken.FromObject(DocumentationUtils.PointToMm(curve.GetEndPoint(1)));
-                info["length"] = DocumentationUtils.FeetToMm(curve.Length);
+                info["start"] = JToken.FromObject(units.Point(curve.GetEndPoint(0)));
+                info["end"] = JToken.FromObject(units.Point(curve.GetEndPoint(1)));
+                info["length"] = units.FromInternal(curve.Length);
             }
         }
     }

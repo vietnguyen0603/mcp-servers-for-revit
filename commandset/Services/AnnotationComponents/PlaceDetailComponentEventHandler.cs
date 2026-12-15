@@ -17,6 +17,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var view = DetailGeometry.ResolveView(uiDoc, parameters);
             var items = DocumentationUtils.RequireArray(parameters, "components");
             var symbols = new FilteredElementCollector(doc)
@@ -31,7 +32,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             {
                 var item = (JObject)token;
                 if (DocumentationUtils.ReadId(item, "copyFromElementId") is long sourceId)
-                    return PlaceCopy(doc, view, item, sourceId);
+                    return PlaceCopy(doc, view, item, sourceId, units);
                 var symbol = ResolveSymbol(symbols, item);
                 if (!symbol.IsActive)
                 {
@@ -105,7 +106,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         ///     copy's own plane, point-based items get location plus rotationDegrees added to the
         ///     source's rotation. Used for line-based families that NewFamilyInstance cannot create.
         /// </summary>
-        private static object PlaceCopy(Document doc, View view, JObject item, long sourceId)
+        private static object PlaceCopy(Document doc, View view, JObject item, long sourceId, WireUnits units)
         {
             var source = DocumentationUtils.GetElement<FamilyInstance>(doc, sourceId)
                          ?? throw new ArgumentException($"copyFromElementId {sourceId} is not a family instance.");
@@ -157,8 +158,8 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             {
                 if (item["location"] == null)
                     throw new ArgumentException($"Element {sourceId} is point-based; provide 'location'.");
-                var target = DocumentationUtils.ReadPointMm(item["location"])
-                             ?? throw new ArgumentException("'location' must be a point {x, y, z?} in mm.");
+                var target = units.ReadPoint(item["location"])
+                             ?? throw new ArgumentException($"'location' must be a point {{x, y, z?}} in {units.WireUnit}.");
                 target = DetailGeometry.ProjectOnto(point.Point, view.ViewDirection, target);
                 point.Point = target;
                 var rotation = item.Value<double?>("rotationDegrees") ?? 0;

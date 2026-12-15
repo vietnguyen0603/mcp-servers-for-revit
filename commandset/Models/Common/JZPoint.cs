@@ -48,4 +48,12 @@ public class JZPoint
     {
         return new XYZ(jzPoint.X / 304.8, jzPoint.Y / 304.8, jzPoint.Z / 304.8);
     }
+
+    /// <summary>
+    ///     Converts to a Revit XYZ point using wire-unit-aware conversion
+    /// </summary>
+    public static XYZ ToXYZ(JZPoint jzPoint, Utils.WireUnits wu)
+    {
+        return new XYZ(wu.ToInternal(jzPoint.X), wu.ToInternal(jzPoint.Y), wu.ToInternal(jzPoint.Z));
+    }
 }

@@ -13,7 +13,7 @@ export const exportIfcSchema = z.object(exportIfcShape).superRefine((value, ctx)
 export type ExportIfcArgs = z.infer<typeof exportIfcSchema>;
 
 export function registerExportIfcTool(server: McpServer) {
-  server.tool("export_ifc", "Export IFC files in v1. Paths are local file paths; model coordinates and level placement are in millimetres. IFC link mode is deferred; when available, it requires Revit 2024 or newer.", exportIfcShape, async (args) => {
+  server.tool("export_ifc", "Export IFC files in v1. Paths are local file paths; model coordinates and level placement use the active wire unit (millimetres for metric projects, feet for imperial projects). IFC link mode is deferred; when available, it requires Revit 2024 or newer.", exportIfcShape, async (args) => {
     if (args.mode === "export" && !args.path) return { content: [{ type: "text" as const, text: "export_ifc: export mode requires path." }], isError: true };
     if (args.mode === "link" && !args.path) return { content: [{ type: "text" as const, text: "export_ifc: link mode requires path." }], isError: true };
     return sendDocumentationCommand("export_ifc", args, 1800000);

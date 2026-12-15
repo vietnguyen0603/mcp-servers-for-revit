@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { point3LengthSchema } from "./lengthInput.js";
+import { wirePoint3LengthSchema as point3LengthSchema } from "./lengthInput.js";
 
 /** Text fields shared by create_dimensions and modify_annotations(setDimensionText). */
 const textFields = {

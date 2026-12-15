@@ -45,10 +45,11 @@ public class CreateDimensionEventHandler : JsonParameterEventHandler
     protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
     {
         var doc = uiDoc.Document;
+        var units = WireUnits.Resolve(doc);
         var dimensions = DocumentationUtils.RequireArray(parameters, "dimensions");
 
         var results = DocumentationUtils.RunBatch(doc, "MCP: Create Dimensions", dimensions,
-            item => Create(uiDoc, (JObject)item));
+            item => Create(uiDoc, (JObject)item, units));
 
         var succeeded = results.Count(r => r.Value<bool>("success"));
         return new AIResult<object>
@@ -59,7 +60,7 @@ public class CreateDimensionEventHandler : JsonParameterEventHandler
         };
     }
 
-    private static object Create(UIDocument uiDoc, JObject item)
+    private static object Create(UIDocument uiDoc, JObject item, WireUnits units)
     {
         var doc = uiDoc.Document;
         var view = DetailGeometry.ResolveView(uiDoc, item);
@@ -109,7 +110,7 @@ public class CreateDimensionEventHandler : JsonParameterEventHandler
         {
             if (direction == null)
                 throw new ArgumentException("Provide references, elementIds or startPoint/endPoint.");
-            var tolerance = SnapTolerance(view, item);
+            var tolerance = SnapTolerance(view, item, units);
             references.Add(FindReferenceAtPoint(doc, view, start, direction, tolerance, "startPoint"));
             references.Add(FindReferenceAtPoint(doc, view, end, direction, tolerance, "endPoint"));
         }
@@ -141,11 +142,11 @@ public class CreateDimensionEventHandler : JsonParameterEventHandler
         var warnings = new List<string>();
         if (DimensionUtils.HasText(item))
         {
-            DimensionUtils.ApplyText(dimension, item, warnings);
+            DimensionUtils.ApplyText(dimension, item, warnings, units);
             doc.Regenerate();
         }
 
-        var result = DimensionUtils.Describe(doc, dimension);
+        var result = DimensionUtils.Describe(doc, dimension, units);
         if (warnings.Count > 0)
             result["warnings"] = new JArray(warnings);
         return result;
@@ -297,7 +298,7 @@ public class CreateDimensionEventHandler : JsonParameterEventHandler
     #region Point snapping
 
     /// <summary>Default snap radius: 2 mm on paper at the view scale, at least 1 mm.</summary>
-    private static double SnapTolerance(View view, JObject item)
+    private static double SnapTolerance(View view, JObject item, WireUnits units)
     {
         var mm = item.Value<double?>("snapToleranceMm");
         if (mm == null || mm <= 0)
@@ -307,7 +308,7 @@ public class CreateDimensionEventHandler : JsonParameterEventHandler
             mm = Math.Max(1.0, 2.0 * scale);
         }
 
-        return DocumentationUtils.MmToFeet(mm.Value);
+        return units.ToInternal(mm.Value);
     }
 
     /// <summary>

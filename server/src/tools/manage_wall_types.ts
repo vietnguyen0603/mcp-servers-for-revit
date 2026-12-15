@@ -47,7 +47,7 @@ const actionSchema = z.discriminatedUnion("action", [listActionSchema, duplicate
 export function registerManageWallTypesTool(server: McpServer) {
   server.tool(
     "manage_wall_types",
-    "List, duplicate, modify, or create wall types. duplicate requires exactly one sourceTypeId or sourceName; modify requires exactly one typeId or name. create duplicates an available base wall type, then applies its name and width. widthMm sets the Width parameter; depthMm sets the Depth parameter when it exists. All dimensions are millimetres.",
+    "List, duplicate, modify, or create wall types. duplicate requires exactly one sourceTypeId or sourceName; modify requires exactly one typeId or name. create duplicates an available base wall type, then applies its name and width. widthMm sets the Width parameter; depthMm sets the Depth parameter when it exists. Dimensions use the active wire unit (millimetres for metric projects, feet for imperial projects).",
     {
       actions: z.array(actionSchema).min(1).max(100).describe("Actions run in order"),
       limit: z.number().int().min(1).max(5000).optional().describe("Maximum types returned by list actions"),

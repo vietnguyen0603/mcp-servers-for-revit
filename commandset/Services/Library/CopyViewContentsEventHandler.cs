@@ -59,7 +59,8 @@ namespace RevitMCPCommandSet.Services.Library
             if (ids.Count == 0)
                 return Fail($"Nothing to copy from '{source.Name}'.");
 
-            var offset = DocumentationUtils.ReadPointMm(parameters["offset"]);
+            var wireUnits = WireUnits.Resolve(doc);
+            var offset = wireUnits.ReadPoint(parameters["offset"]);
             var transform = offset == null
                 ? Transform.Identity
                 : Transform.CreateTranslation(target.RightDirection * offset.X + target.UpDirection * offset.Y);

@@ -28,8 +28,11 @@ Bucket evidence (unique snippets, mutually-exclusive primary intent):
    `JsonParameterCommandBase` subclass.
 2. **Catalog**: add an entry per tool to `server/src/catalog/toolManifest.ts` (catalogs, `readOnly`,
    `destructive`, keywords) — required for dynamic tool mode.
-3. **Units**: all coordinates/lengths/areas in the wire contract are **mm** (areas mm2, volumes mm3),
-   converted at the commandset boundary (`FeetPerMm = 1/304.8`). Never expose internal feet.
+3. **Units**: model-space quantities use the active wire unit — **mm** (areas mm2, volumes mm3,
+   converted at the commandset boundary, `FeetPerMm = 1/304.8`) in metric projects, Revit internal
+   decimal feet (`units: "ft"`, outputs omit the `Mm` suffix) in feet-family imperial projects.
+   Discover the mode per dispatch with `get_wire_units`; command sets without it fall back to mm.
+   Paper- and sheet-space values stay **mm**. Never expose internal feet in mm mode.
 4. **Transactions**: writes run through the external-event path on the Revit main thread; one
    `TransactionGroup` per call for multi-step writes; read-only extraction opens **no** transactions.
 5. **dryRun**: every write tool defaults `dryRun: true` and reports planned changes + sample ids;

@@ -28,6 +28,7 @@ namespace RevitMCPCommandSet.Services.Cad
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var instance = CadUtils.RequireImport(doc, parameters);
             var view = DocumentationUtils.GetElement<View>(doc, DocumentationUtils.ReadId(parameters, "viewId"));
             if (view == null && instance.ViewSpecific)
@@ -47,10 +48,10 @@ namespace RevitMCPCommandSet.Services.Cad
             var visibleOnly = parameters.Value<bool?>("visibleLayersOnly") ?? true;
             var maxCurves = Math.Max(1, parameters.Value<int?>("maxCurves") ?? 20000);
             var minLength = Math.Max(doc.Application.ShortCurveTolerance,
-                DocumentationUtils.MmToFeet(parameters.Value<double?>("minLength") ?? 0));
+                units.ToInternal(parameters.Value<double?>(units.Key("minLengthMm")) ?? 0));
             var layerFilter = CadUtils.Matcher(CadUtils.ReadStrings(parameters["layers"]));
             var excludeFilter = CadUtils.Matcher(CadUtils.ReadStrings(parameters["excludeLayers"]));
-            var region = CadRegion.Read(parameters["region"], parameters.Value<string>("regionMode"));
+            var region = CadRegion.Read(parameters["region"], parameters.Value<string>("regionMode"), units);
             var styleMap = ReadStyleMap(parameters["lineStyleMap"]);
             var defaultStyleName = parameters.Value<string>("defaultLineStyle");
             var defaultStyle = string.IsNullOrWhiteSpace(defaultStyleName)

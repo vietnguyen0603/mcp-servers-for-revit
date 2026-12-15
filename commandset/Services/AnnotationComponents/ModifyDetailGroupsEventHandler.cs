@@ -18,24 +18,25 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var operations = DocumentationUtils.RequireArray(parameters, "operations");
             var defaultViewId = DocumentationUtils.ReadId(parameters, "viewId");
             var activeView = uiDoc.ActiveView;
 
             var results = DocumentationUtils.RunBatch(doc, "MCP: Modify Detail Groups", operations,
-                op => Apply(doc, activeView, defaultViewId, (JObject)op));
+                op => Apply(doc, activeView, defaultViewId, (JObject)op, units));
 
             return Ok($"Applied {results.Count(r => r.Value<bool>("success"))} of {results.Count} operations.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object Apply(Document doc, View activeView, long? defaultViewId, JObject op)
+        private static object Apply(Document doc, View activeView, long? defaultViewId, JObject op, WireUnits units)
         {
             var action = op.Value<string>("action") ?? throw new ArgumentException("'action' is required.");
             switch (action)
             {
                 case "place":
-                    return Place(doc, activeView, defaultViewId, op);
+                    return Place(doc, activeView, defaultViewId, op, units);
 
                 case "create":
                 {
@@ -74,7 +75,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             }
         }
 
-        private static object Place(Document doc, View activeView, long? defaultViewId, JObject op)
+        private static object Place(Document doc, View activeView, long? defaultViewId, JObject op, WireUnits units)
         {
             var type = ResolveGroupType(doc, op);
             var viewId = DocumentationUtils.ReadId(op, "viewId") ?? defaultViewId;
@@ -117,7 +118,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 method = "copyFromView";
             }
 
-            return new
+            var result = JObject.FromObject(new
             {
                 action = "place",
                 groupId = placed.Id.GetValue(),
@@ -126,8 +127,11 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 viewId = view.Id.GetValue(),
                 sourceInstanceId = source?.Id.GetValue(),
                 method,
-                location = DocumentationUtils.PointToMm(Origin(placed))
-            };
+                location = units.Point(Origin(placed))
+            });
+            if (units.IsImperial)
+                result["units"] = units.WireUnit;
+            return result;
         }
 
         private static GroupType ResolveGroupType(Document doc, JObject op)

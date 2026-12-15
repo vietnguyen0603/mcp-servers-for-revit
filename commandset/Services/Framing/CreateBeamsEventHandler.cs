@@ -19,34 +19,38 @@ namespace RevitMCPCommandSet.Services.Framing
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "beams");
-            var lookup = new FramingLookup(doc, BuiltInCategory.OST_StructuralFraming, "Structural Framing");
+            var lookup = new FramingLookup(doc, units, BuiltInCategory.OST_StructuralFraming, "Structural Framing");
             var results = DocumentationUtils.RunBatch(doc, "MCP: Create Beams", items,
-                item => Create(doc, lookup, (JObject)item));
+                item => Create(doc, units, lookup, (JObject)item));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (units.IsImperial)
+                summary["units"] = "ft";
             return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} beams.",
-                DocumentationUtils.Summarize(results));
+                summary);
         }
 
-        private static object Create(Document doc, FramingLookup lookup, JObject item)
+        private static object Create(Document doc, WireUnits units, FramingLookup lookup, JObject item)
         {
             var symbol = lookup.ResolveType(item);
             var level = lookup.ResolveLevel(item["level"], "level");
-            var startOffset = FramingLookup.ReadMm(item, "startOffset") ?? 0;
-            var endOffset = FramingLookup.ReadMm(item, "endOffset") ?? startOffset;
+            var startOffset = lookup.ReadMm(item, "startOffset") ?? 0;
+            var endOffset = lookup.ReadMm(item, "endOffset") ?? startOffset;
             var zJustification = ParseZJustification(item.Value<string>("zJustification"));
             var yJustification = ParseYJustification(item.Value<string>("yJustification"));
             var usage = ParseUsage(item.Value<string>("structuralUsage"));
             var warnings = new List<string>();
 
-            var start = FramingLookup.RequireXy(item, "start", level.Elevation + startOffset);
-            var end = FramingLookup.RequireXy(item, "end", level.Elevation + endOffset);
+            var start = lookup.RequireXy(item, "start", level.Elevation + startOffset);
+            var end = lookup.RequireXy(item, "end", level.Elevation + endOffset);
             if (start.DistanceTo(end) < doc.Application.ShortCurveTolerance)
                 throw new ArgumentException("Beam start and end are the same point.");
 
             Curve curve;
             if (item["mid"] is JObject)
             {
-                var mid = FramingLookup.RequireXy(item, "mid", (start.Z + end.Z) / 2);
+                var mid = lookup.RequireXy(item, "mid", (start.Z + end.Z) / 2);
                 try
                 {
                     curve = Arc.Create(start, end, mid);
@@ -110,10 +114,12 @@ namespace RevitMCPCommandSet.Services.Framing
                 ["id"] = beam.Id.GetValue(),
                 ["typeId"] = symbol.Id.GetValue(),
                 ["level"] = level.Name,
-                ["startOffset"] = DocumentationUtils.FeetToMm(startOffset),
-                ["endOffset"] = DocumentationUtils.FeetToMm(endOffset),
-                ["length"] = DocumentationUtils.FeetToMm(curve.Length)
+                ["startOffset"] = units.FromInternal(startOffset),
+                ["endOffset"] = units.FromInternal(endOffset),
+                ["length"] = units.FromInternal(curve.Length)
             };
+            if (units.IsImperial)
+                result["units"] = "ft";
             if (warnings.Count > 0)
                 result["warnings"] = new JArray(warnings);
             return result;

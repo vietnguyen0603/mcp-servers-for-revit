@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using RevitMCPCommandSet.Models.Architecture;
 using RevitMCPCommandSet.Models.Common;
+using RevitMCPCommandSet.Utils;
 using RevitMCPSDK.API.Interfaces;
 
 namespace RevitMCPCommandSet.Services
@@ -56,6 +57,8 @@ namespace RevitMCPCommandSet.Services
 
                 List<GridCreationResult> createdGrids = new List<GridCreationResult>();
 
+                var wu = WireUnits.Resolve(doc);
+
                 // Get existing grid names for duplicate checking
                 var existingGridNames = new FilteredElementCollector(doc)
                     .OfClass(typeof(Grid))
@@ -91,15 +94,15 @@ namespace RevitMCPCommandSet.Services
 
                         // X-axis grids run parallel to Y-axis (vertical lines)
                         XYZ startPoint = new XYZ(
-                            xPos / 304.8,  // mm to ft
-                            Parameters.YExtentMin / 304.8,
-                            Parameters.Elevation / 304.8
+                            wu.ToInternal(xPos),
+                            wu.ToInternal(Parameters.YExtentMin),
+                            wu.ToInternal(Parameters.Elevation)
                         );
 
                         XYZ endPoint = new XYZ(
-                            xPos / 304.8,
-                            Parameters.YExtentMax / 304.8,
-                            Parameters.Elevation / 304.8
+                            wu.ToInternal(xPos),
+                            wu.ToInternal(Parameters.YExtentMax),
+                            wu.ToInternal(Parameters.Elevation)
                         );
 
                         Line gridLine = Line.CreateBound(startPoint, endPoint);
@@ -147,15 +150,15 @@ namespace RevitMCPCommandSet.Services
 
                         // Y-axis grids run parallel to X-axis (horizontal lines)
                         XYZ startPoint = new XYZ(
-                            Parameters.XExtentMin / 304.8,  // mm to ft
-                            yPos / 304.8,
-                            Parameters.Elevation / 304.8
+                            wu.ToInternal(Parameters.XExtentMin),
+                            wu.ToInternal(yPos),
+                            wu.ToInternal(Parameters.Elevation)
                         );
 
                         XYZ endPoint = new XYZ(
-                            Parameters.XExtentMax / 304.8,
-                            yPos / 304.8,
-                            Parameters.Elevation / 304.8
+                            wu.ToInternal(Parameters.XExtentMax),
+                            wu.ToInternal(yPos),
+                            wu.ToInternal(Parameters.Elevation)
                         );
 
                         Line gridLine = Line.CreateBound(startPoint, endPoint);

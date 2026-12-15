@@ -705,6 +705,12 @@
       "assemblyPath": "RevitMCPCommandSet.dll"
     },
     {
+      "commandName": "get_wire_units",
+      "description": "Report the active document's geometry wire unit mode",
+      "assemblyPath": "RevitMCPCommandSet.dll",
+      "transactionMode": "none"
+    },
+    {
       "commandName": "find_replace_text",
       "description": "Find and replace text across text notes with formatting preserved, in one view, several views or all views, with dry-run first",
       "assemblyPath": "RevitMCPCommandSet.dll"

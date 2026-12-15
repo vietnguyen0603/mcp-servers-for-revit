@@ -215,6 +215,9 @@ namespace RevitMCPCommandSet.Services.DataExtraction.GridExtraction
                     (r, _) => r)
                 .ToList();
 
+            var wireUnits = WireUnits.Resolve(document);
+            RegisterRecordScaler.ScaleGridRecords(pagedRecords, wireUnits);
+
             var snapshot = RegisterSnapshotFactory.Build(
                 document,
                 hostKey,
@@ -248,6 +251,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.GridExtraction
                 Records = pagedRecords,
                 Warnings = warnings,
                 Page = pageInfo,
+                Units = wireUnits.IsImperial ? "ft" : null,
             };
         }
 

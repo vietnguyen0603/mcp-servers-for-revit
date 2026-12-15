@@ -41,10 +41,11 @@ namespace RevitMCPCommandSet.Services.Library
                 if (doc.IsFamilyDocument)
                     throw new ArgumentException("Export a project or project template, not a family document.");
 
+                var wireUnits = WireUnits.Resolve(doc);
                 var profile = new JObject
                 {
                     ["schema"] = SchemaId,
-                    ["units"] = new JObject { ["length"] = "mm", ["angle"] = "deg", ["color"] = "[r,g,b] 0-255", ["lineWeight"] = "pen number 1-16" },
+                    ["units"] = new JObject { ["length"] = wireUnits.WireUnit, ["angle"] = "deg", ["color"] = "[r,g,b] 0-255", ["lineWeight"] = "pen number 1-16" },
                     ["source"] = new JObject
                     {
                         ["title"] = doc.Title,
@@ -55,7 +56,7 @@ namespace RevitMCPCommandSet.Services.Library
                 };
 
                 foreach (var section in sections)
-                    profile[section] = Export(doc, section, includeParameters);
+                    profile[section] = Export(doc, wireUnits, section, includeParameters);
 
                 var outFile = ResolveOutFile(parameters.Value<string>("outFile"), doc);
                 var json = profile.ToString(Formatting.Indented);
@@ -78,6 +79,8 @@ namespace RevitMCPCommandSet.Services.Library
                     ["dimensionTypes"] = Names(profile["dimensionTypes"], 40),
                     ["lineStyles"] = Names(profile["lineStyles"], 60)
                 };
+                if (wireUnits.IsImperial)
+                    response["units"] = wireUnits.WireUnit;
                 if (returnProfile)
                     response["profile"] = profile;
                 return Ok($"Exported the drawing style of '{doc.Title}' to {outFile}.", response);
@@ -134,12 +137,12 @@ namespace RevitMCPCommandSet.Services.Library
             return result;
         }
 
-        private static JArray Export(Document doc, string section, bool includeParameters)
+        private static JArray Export(Document doc, WireUnits wireUnits, string section, bool includeParameters)
         {
             switch (section)
             {
                 case "linePatterns": return LinePatterns(doc);
-                case "fillPatterns": return FillPatterns(doc);
+                case "fillPatterns": return FillPatterns(doc, wireUnits);
                 case "lineStyles": return LineStyles(doc);
                 case "objectStyles": return ObjectStyles(doc);
                 case "materials": return Materials(doc);
@@ -150,9 +153,9 @@ namespace RevitMCPCommandSet.Services.Library
                 case "levelTypes": return Types(doc, section, includeParameters, LevelTypeEntry);
                 case "viewportTypes": return Types(doc, section, includeParameters, ViewportTypeEntry);
                 case "wallTypes":
-                case "floorTypes": return Types(doc, section, includeParameters, HostType);
+                case "floorTypes": return Types(doc, section, includeParameters, (d, t, e) => HostType(d, wireUnits, t, e));
                 case "viewFilters": return Filters(doc);
-                case "viewTemplates": return ViewTemplates(doc, includeParameters);
+                case "viewTemplates": return ViewTemplates(doc, wireUnits, includeParameters);
                 case "tagFamilies": return FamiliesByCategory(doc, f => ProjectStyleUtils.IsTagCategory(f.FamilyCategory));
                 case "titleBlocks": return FamilyList(doc, "titleBlocks");
                 case "annotationSymbols": return FamilyList(doc, "annotationSymbols");
@@ -183,7 +186,7 @@ namespace RevitMCPCommandSet.Services.Library
             return result;
         }
 
-        private static JArray FillPatterns(Document doc)
+        private static JArray FillPatterns(Document doc, WireUnits wireUnits)
         {
             var result = new JArray();
             foreach (var element in ProjectStyleUtils.Collect(doc, "fillPatterns").Cast<FillPatternElement>())
@@ -198,13 +201,16 @@ namespace RevitMCPCommandSet.Services.Library
                 if (!pattern.IsSolidFill)
                 {
                     entry["hostOrientation"] = pattern.HostOrientation.ToString();
+                    var modelPattern = pattern.Target == FillPatternTarget.Model;
+                    Func<double, double> length = value => modelPattern ? wireUnits.FromInternal(value) : DocumentationUtils.FeetToMm(value);
+                    Func<string, string> key = name => modelPattern ? wireUnits.Key(name) : name;
                     entry["grids"] = new JArray(pattern.GetFillGrids().Select(g => new JObject
                     {
                         ["angleDeg"] = Math.Round(g.Angle * 180.0 / Math.PI, 4),
-                        ["originMm"] = new JArray(DocumentationUtils.FeetToMm(g.Origin.U), DocumentationUtils.FeetToMm(g.Origin.V)),
-                        ["offsetMm"] = DocumentationUtils.FeetToMm(g.Offset),
-                        ["shiftMm"] = DocumentationUtils.FeetToMm(g.Shift),
-                        ["segmentsMm"] = new JArray(g.GetSegments().Select(DocumentationUtils.FeetToMm))
+                        [key("originMm")] = new JArray(length(g.Origin.U), length(g.Origin.V)),
+                        [key("offsetMm")] = length(g.Offset),
+                        [key("shiftMm")] = length(g.Shift),
+                        [key("segmentsMm")] = new JArray(g.GetSegments().Select(length))
                     }));
                 }
                 result.Add(entry);
@@ -438,19 +444,19 @@ namespace RevitMCPCommandSet.Services.Library
             PutBip(doc, type, entry, "pattern", BuiltInParameter.LINE_PATTERN);
         }
 
-        private static void HostType(Document doc, ElementType type, JObject entry)
+        private static void HostType(Document doc, WireUnits wireUnits, ElementType type, JObject entry)
         {
             if (type is WallType wall)
                 entry["kind"] = wall.Kind.ToString();
             var structure = (type as HostObjAttributes)?.GetCompoundStructure();
             if (structure == null)
                 return;
-            entry["thicknessMm"] = DocumentationUtils.FeetToMm(structure.GetWidth());
+            entry[wireUnits.Key("thicknessMm")] = wireUnits.FromInternal(structure.GetWidth());
             entry["layers"] = new JArray(structure.GetLayers().Select(l => new JObject
             {
                 ["function"] = l.Function.ToString(),
                 ["material"] = ProjectStyleUtils.ElementName(doc, l.MaterialId),
-                ["thicknessMm"] = DocumentationUtils.FeetToMm(l.Width)
+                [wireUnits.Key("thicknessMm")] = wireUnits.FromInternal(l.Width)
             }));
         }
 
@@ -509,7 +515,7 @@ namespace RevitMCPCommandSet.Services.Library
             return ProjectStyleUtils.BicOf(category)?.ToString() ?? category.Name;
         }
 
-        private static JArray ViewTemplates(Document doc, bool includeParameters)
+        private static JArray ViewTemplates(Document doc, WireUnits wireUnits, bool includeParameters)
         {
             var result = new JArray();
             var categories = ObjectStyleAndSubcategories(doc);
@@ -523,7 +529,7 @@ namespace RevitMCPCommandSet.Services.Library
                 Try(() => entry["partsVisibility"] = view.PartsVisibility.ToString());
                 Try(() => Put(entry, "phaseFilter", ProjectStyleUtils.ElementName(doc, view.get_Parameter(BuiltInParameter.VIEW_PHASE_FILTER)?.AsElementId())));
                 if (view is ViewPlan plan)
-                    Try(() => entry["viewRange"] = ViewRange(doc, plan.GetViewRange()));
+                    Try(() => entry["viewRange"] = ViewRange(doc, wireUnits, plan.GetViewRange()));
 
                 Try(() =>
                 {
@@ -560,7 +566,7 @@ namespace RevitMCPCommandSet.Services.Library
             }
         }
 
-        private static JObject ViewRange(Document doc, PlanViewRange range)
+        private static JObject ViewRange(Document doc, WireUnits wireUnits, PlanViewRange range)
         {
             var result = new JObject();
             foreach (var (name, plane) in new[]
@@ -583,7 +589,7 @@ namespace RevitMCPCommandSet.Services.Library
                     level = ProjectStyleUtils.ElementName(doc, levelId);
                 var planeEntry = new JObject { ["level"] = level };
                 if (levelId != PlanViewRange.Unlimited)
-                    planeEntry["offsetMm"] = DocumentationUtils.FeetToMm(range.GetOffset(plane));
+                    planeEntry[wireUnits.Key("offsetMm")] = wireUnits.FromInternal(range.GetOffset(plane));
                 result[name] = planeEntry;
             }
             return result;

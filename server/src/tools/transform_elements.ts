@@ -18,7 +18,7 @@ export const transformElementsSchema = z.object(transformElementsShape).superRef
 export type TransformElementsArgs = z.infer<typeof transformElementsSchema>;
 
 export function registerTransformElementsTool(server: McpServer) {
-  server.tool("transform_elements", "Bulk move, rotate, or copy elements; vectors and rotation centers are in millimetres and angles are degrees. dryRun defaults to true and reports planned changes without modifying the model.", transformElementsShape, async (args) => {
+  server.tool("transform_elements", "Bulk move, rotate, or copy elements; vectors and rotation centers use the active wire unit (millimetres for metric projects, feet for imperial projects) and angles are degrees. dryRun defaults to true and reports planned changes without modifying the model.", transformElementsShape, async (args) => {
     if (args.action === "move" && !args.delta) return { content: [{ type: "text" as const, text: "transform_elements: move requires delta." }], isError: true };
     if (args.action === "rotate" && args.angle === undefined) return { content: [{ type: "text" as const, text: "transform_elements: rotate requires angle." }], isError: true };
     if (args.action === "copy" && !args.delta && !args.steps) return { content: [{ type: "text" as const, text: "transform_elements: copy requires delta or steps." }], isError: true };

@@ -18,12 +18,13 @@ namespace RevitMCPCommandSet.Services.Modify
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>().ToList();
-            var mapping = ReadMapping(parameters, levels);
+            var mapping = ReadMapping(parameters, levels, units);
             if (mapping.Count == 0)
                 throw new ArgumentException("No level pairs: give 'mapping' or a 'suffix' that matches existing levels.");
 
-            var tolerance = DocumentationUtils.MmToFeet(parameters.Value<double?>("tolerance") ?? 25);
+            var tolerance = units.ToInternal(parameters.Value<double?>("tolerance") ?? 25);
             var function = parameters.Value<string>("wallFunction") ?? "interior";
             var walls = SelectWalls(doc, parameters, function);
 
@@ -55,7 +56,7 @@ namespace RevitMCPCommandSet.Services.Modify
                 ["wallFunction"] = function,
                 ["mapping"] = new JArray(mapping.Select(p => new JObject
                 {
-                    ["from"] = p.From.Name, ["to"] = p.To.Name, ["topOffset"] = DocumentationUtils.FeetToMm(p.TopOffset)
+                    ["from"] = p.From.Name, ["to"] = p.To.Name, ["topOffset"] = units.FromInternal(p.TopOffset)
                 })),
                 ["candidates"] = walls.Count,
                 ["matched"] = targets.Count,
@@ -64,6 +65,7 @@ namespace RevitMCPCommandSet.Services.Modify
                 ["spanningWallIds"] = spanning,
                 ["results"] = new JArray(results)
             };
+            if (units.IsImperial) summary["units"] = units.WireUnit;
             return Ok($"{(dryRun ? "Would retarget" : "Retargeted")} {summary["succeeded"]} of {targets.Count} walls; {spanning.Count} walls run past a mapped level.", summary);
         }
 
@@ -98,16 +100,16 @@ namespace RevitMCPCommandSet.Services.Modify
         }
 
         /// <summary>Explicit from/to pairs win; a suffix maps every level "X" to an existing "X{suffix}".</summary>
-        private static List<Pair> ReadMapping(JObject parameters, List<Level> levels)
+        private static List<Pair> ReadMapping(JObject parameters, List<Level> levels, WireUnits units)
         {
-            var defaultOffset = DocumentationUtils.MmToFeet(parameters.Value<double?>("topOffset") ?? 0);
+            var defaultOffset = units.ToInternal(parameters.Value<double?>("topOffset") ?? 0);
             if (parameters["mapping"] is JArray mapping && mapping.Count > 0)
             {
                 return mapping.Select(item => new Pair
                 {
                     From = FindLevel(levels, item["from"]),
                     To = FindLevel(levels, item["to"]),
-                    TopOffset = item.Value<double?>("topOffset") is double mm ? DocumentationUtils.MmToFeet(mm) : defaultOffset
+                    TopOffset = item.Value<double?>("topOffset") is double value ? units.ToInternal(value) : defaultOffset
                 }).ToList();
             }
 

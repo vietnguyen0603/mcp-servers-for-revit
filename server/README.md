@@ -69,7 +69,7 @@ By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for
 
 ## Units
 
-Geometry and quantity inputs and outputs named `*Mm`, or described as lengths, coordinates, elevations, or offsets in a tool schema, use millimetres. This MCP wire contract is independent of project display units. Revit command handlers convert these values to and from Revit internal feet; clients must not send internal feet. Tools that intentionally use a Revit display format identify that exception in their own schema.
+Geometry and quantity inputs and outputs in model space use the active wire unit, resolved per dispatch from the connected Revit project with the read-only `get_wire_units` command, which returns `{ wireUnit, imperial, lengthUnitTypeId, documentId }`. Metric projects use millimetres — byte-identical to the original contract — and command handlers convert these values to and from Revit internal feet; clients must not send internal feet. Feet-family imperial projects (Decimal Feet, Architectural, Engineering length units) use Revit internal decimal feet directly (`wireUnit: "ft"`, no mm round-trip conversion): model-space outputs omit the `Mm` suffix and return `"units": "ft"`, tagged unit-string inputs are resolved at dispatch time, and plain numbers pass through unchanged. Paper- and sheet-space values stay millimetres in every mode. Command sets older than this contract always report millimetres, so the server falls back to mm when `get_wire_units` is unavailable. Tools that intentionally use a Revit display format identify that exception in their own schema.
 
 | Tool | Catalog | Description |
 | ---- | ------- | ----------- |

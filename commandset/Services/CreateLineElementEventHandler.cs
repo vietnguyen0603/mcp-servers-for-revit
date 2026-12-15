@@ -43,6 +43,7 @@ namespace RevitMCPCommandSet.Services
 
             try
             {
+                var wu = WireUnits.Resolve(doc);
                 var elementIds = new List<int>();
                 _warnings.Clear();
                 foreach (var data in CreatedInfo)
@@ -58,10 +59,10 @@ namespace RevitMCPCommandSet.Services
                     Level topLevel = null;
                     double topOffset = -1;  // ft
                     double baseOffset = -1; // ft
-                    baseLevel = doc.FindNearestLevel(data.BaseLevel / 304.8);
-                    baseOffset = (data.BaseOffset + data.BaseLevel) / 304.8 - baseLevel.Elevation;
-                    topLevel = doc.FindNearestLevel((data.BaseLevel + data.BaseOffset + data.Height) / 304.8);
-                    topOffset = (data.BaseLevel + data.BaseOffset + data.Height) / 304.8 - topLevel.Elevation;
+                    baseLevel = doc.FindNearestLevel(wu.ToInternal(data.BaseLevel));
+                    baseOffset = wu.ToInternal(data.BaseOffset + data.BaseLevel) - baseLevel.Elevation;
+                    topLevel = doc.FindNearestLevel(wu.ToInternal(data.BaseLevel + data.BaseOffset + data.Height));
+                    topOffset = wu.ToInternal(data.BaseLevel + data.BaseOffset + data.Height) - topLevel.Elevation;
                     if (baseLevel == null)
                         continue;
 
@@ -105,15 +106,15 @@ namespace RevitMCPCommandSet.Services
                                 using (var typeTransaction = new Transaction(doc, "Create Wall Type"))
                                 {
                                     typeTransaction.Start();
-                                    wallType = CreateOrGetWallType(doc, data.Thickness / 304.8);
+                                    wallType = CreateOrGetWallType(doc, wu.ToInternal(data.Thickness));
                                     typeTransaction.Commit();
                                 }
                                 if (requestedTypeId != -1 && requestedTypeId != 0)
-                                    _warnings.Add($"Requested wall typeId {requestedTypeId} not found. Used '{wallType.Name}' for thickness {data.Thickness} mm.");
+                                    _warnings.Add($"Requested wall typeId {requestedTypeId} not found. Used '{wallType.Name}' for thickness {data.Thickness} {wu.WireUnit}.");
                             }
-                            else if (wallType != null && data.Thickness > 0 && Math.Abs(wallType.Width * 304.8 - data.Thickness) > 1)
+                            else if (wallType != null && data.Thickness > 0 && Math.Abs(wu.FromInternal(wallType.Width) - data.Thickness) > (wu.IsImperial ? 1.0/304.8 : 1))
                             {
-                                _warnings.Add($"Wall type '{wallType.Name}' is {wallType.Width * 304.8:0} mm; requested thickness {data.Thickness} mm ignored because typeId was given.");
+                                _warnings.Add($"Wall type '{wallType.Name}' is {wu.FromInternal(wallType.Width):0.###} {wu.WireUnit}; requested thickness {data.Thickness} {wu.WireUnit} ignored because typeId was given.");
                             }
                             if (wallType == null)
                             {
@@ -192,10 +193,10 @@ namespace RevitMCPCommandSet.Services
                                 wall = Wall.Create
                                 (
                                   doc,
-                                  JZLine.ToLine(data.LocationLine),
+                                  JZLine.ToLine(data.LocationLine, wu),
                                   wallType.Id,
                                   baseLevel.Id,
-                                  data.Height / 304.8,
+                                  wu.ToInternal(data.Height),
                                   baseOffset,
                                   false,
                                   data.Structural ?? false
@@ -203,7 +204,7 @@ namespace RevitMCPCommandSet.Services
                                 if (wall != null)
                                 {
                                     // Attach the top to a level when one sits exactly at the wall top
-                                    double topElevation = (data.BaseLevel + data.BaseOffset + data.Height) / 304.8;
+                                    double topElevation = wu.ToInternal(data.BaseLevel + data.BaseOffset + data.Height);
                                     Level exactTop = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
                                         .FirstOrDefault(l => Math.Abs(l.Elevation - topElevation) < 1.0 / 304.8);
                                     if (exactTop != null && exactTop.Id != baseLevel.Id)
@@ -229,8 +230,8 @@ namespace RevitMCPCommandSet.Services
                                         mepSystemType.Id,
                                         ductType.Id,
                                         baseLevel.Id,
-                                        JZLine.ToLine(data.LocationLine).GetEndPoint(0),
-                                        JZLine.ToLine(data.LocationLine).GetEndPoint(1)
+                                        JZLine.ToLine(data.LocationLine, wu).GetEndPoint(0),
+                                        JZLine.ToLine(data.LocationLine, wu).GetEndPoint(1)
                                     );
 
                                     if (duct != null)
@@ -248,7 +249,7 @@ namespace RevitMCPCommandSet.Services
                                     symbol.Activate();
 
                                 // Call the generic FamilyInstance creation helper
-                                var instance = doc.CreateInstance(symbol, null, JZLine.ToLine(data.LocationLine), baseLevel, topLevel, baseOffset, topOffset);
+                                var instance = doc.CreateInstance(symbol, null, JZLine.ToLine(data.LocationLine, wu), baseLevel, topLevel, baseOffset, topOffset);
                                 if (instance != null)
                                 {
                                     elementIds.Add(instance.Id.GetIntValue());

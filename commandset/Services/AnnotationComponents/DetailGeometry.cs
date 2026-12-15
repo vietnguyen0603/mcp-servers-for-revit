@@ -44,8 +44,15 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
 
         public static XYZ ReadPoint(View view, JToken token, string what)
         {
-            var point = DocumentationUtils.ReadPointMm(token)
-                        ?? throw new ArgumentException($"'{what}' must be a point {{x, y, z?}} in mm.");
+            if (view is ViewSheet)
+            {
+                var sheetPoint = DocumentationUtils.ReadPointMm(token)
+                                 ?? throw new ArgumentException($"'{what}' must be a point {{x, y, z?}} in mm.");
+                return Project(view, sheetPoint);
+            }
+            var units = WireUnits.Resolve(view?.Document);
+            var point = units.ReadPoint(token)
+                        ?? throw new ArgumentException($"'{what}' must be a point {{x, y, z?}} in {units.WireUnit}.");
             return Project(view, point);
         }
 
@@ -296,14 +303,15 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
         ///     Line (start/end) or arc (start/end/mid) from mm points in <paramref name="spec" />,
         ///     projected onto the given plane (the element's own sketch plane, so its elevation is kept).
         /// </summary>
-        public static Curve ReadCurve(XYZ origin, XYZ normal, JToken spec, string what)
+        public static Curve ReadCurve(Document doc, XYZ origin, XYZ normal, JToken spec, string what)
         {
             if (spec == null)
                 throw new ArgumentException($"'{what}' {{start, end, mid?}} is required.");
             XYZ Read(string name)
             {
-                var p = DocumentationUtils.ReadPointMm(spec[name])
-                        ?? throw new ArgumentException($"'{what}.{name}' must be a point {{x, y, z?}} in mm.");
+                var units = WireUnits.Resolve(doc);
+                var p = units.ReadPoint(spec[name])
+                        ?? throw new ArgumentException($"'{what}.{name}' must be a point {{x, y, z?}} in {units.WireUnit}.");
                 return ProjectOnto(origin, normal, p);
             }
 
@@ -359,35 +367,27 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                     normal = view?.ViewDirection ?? XYZ.BasisZ;
                 }
 
-                var curve = ReadCurve(origin, normal, spec, what);
+                var curve = ReadCurve(doc, origin, normal, spec, what);
                 if (SameCurveKind(curveElement.GeometryCurve, curve))
                 {
                     curveElement.SetGeometryCurve(curve, true);
-                    return Describe(element, curve);
+                    return Describe(element, curve, WireUnits.Resolve(doc));
                 }
 
                 var replacement = CreateCurveLike(doc, curveElement, curve);
                 var oldId = element.Id.GetValue();
                 doc.Delete(element.Id);
                 result = replacement;
-                return new
-                {
-                    elementId = replacement.Id.GetValue(),
-                    replacedId = oldId,
-                    start = DocumentationUtils.PointToMm(curve.GetEndPoint(0)),
-                    end = DocumentationUtils.PointToMm(curve.GetEndPoint(1)),
-                    curveType = curve is Arc ? "arc" : "line",
-                    length = DocumentationUtils.FeetToMm(curve.Length)
-                };
+                return Describe(replacement, curve, WireUnits.Resolve(doc), oldId);
             }
 
             if (element.Location is LocationCurve location)
             {
                 var existing = location.Curve;
                 var normal = view?.ViewDirection ?? XYZ.BasisZ;
-                var curve = ReadCurve(existing.GetEndPoint(0), normal, spec, what);
+                var curve = ReadCurve(doc, existing.GetEndPoint(0), normal, spec, what);
                 location.Curve = curve;
-                return Describe(element, curve);
+                return Describe(element, curve, WireUnits.Resolve(doc));
             }
 
             throw new ArgumentException(
@@ -447,16 +447,21 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             return created;
         }
 
-        private static object Describe(Element element, Curve curve)
+        private static JObject Describe(Element element, Curve curve, WireUnits units, long? replacedId = null)
         {
-            return new
+            var result = new JObject
             {
-                elementId = element.Id.GetValue(),
-                start = DocumentationUtils.PointToMm(curve.GetEndPoint(0)),
-                end = DocumentationUtils.PointToMm(curve.GetEndPoint(1)),
-                curveType = curve is Arc ? "arc" : "line",
-                length = DocumentationUtils.FeetToMm(curve.Length)
+                ["elementId"] = element.Id.GetValue(),
+                ["curveType"] = curve is Arc ? "arc" : "line",
+                [units.Key("startMm")] = JToken.FromObject(units.Point(curve.GetEndPoint(0))),
+                [units.Key("endMm")] = JToken.FromObject(units.Point(curve.GetEndPoint(1))),
+                [units.Key("lengthMm")] = units.FromInternal(curve.Length)
             };
+            if (replacedId != null)
+                result["replacedId"] = replacedId.Value;
+            if (units.IsImperial)
+                result["units"] = units.WireUnit;
+            return result;
         }
     }
 }

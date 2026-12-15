@@ -17,10 +17,12 @@ namespace RevitMCPCommandSet.Services.Datums
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "levels");
             var defaults = new Defaults
             {
                 Offset = parameters.Value<double?>("offset") ?? -304.8,
+                OffsetProvided = parameters["offset"] != null,
                 Suffix = parameters.Value<string>("suffix") ?? " TOP PLATE",
                 IfExists = parameters.Value<string>("ifExists") ?? "skip",
                 MatchExtents = parameters.Value<bool?>("matchExtents") ?? true,
@@ -28,16 +30,18 @@ namespace RevitMCPCommandSet.Services.Datums
                 PlanViews = parameters.Value<string>("planViews") ?? "none"
             };
             var results = DocumentationUtils.RunBatch(doc, "MCP: Create Offset Levels", items,
-                item => Create(doc, (JObject)item, defaults));
+                item => Create(doc, (JObject)item, defaults, units));
             return Ok($"Processed {results.Count(r => r.Value<bool>("success"))} of {results.Count} offset levels.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object Create(Document doc, JObject item, Defaults defaults)
+        private static object Create(Document doc, JObject item, Defaults defaults, WireUnits units)
         {
             var source = ModifyLevelsEventHandler.ResolveLevel(doc, item);
             var name = item.Value<string>("newName") ?? source.Name + defaults.Suffix;
-            var elevation = source.Elevation + DocumentationUtils.MmToFeet(item.Value<double?>("offset") ?? defaults.Offset);
+            var elevation = source.Elevation + (item.Value<double?>("offset") is double offset
+                ? units.ToInternal(offset)
+                : defaults.OffsetProvided ? units.ToInternal(defaults.Offset) : DocumentationUtils.MmToFeet(defaults.Offset));
 
             var existing = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
                 .FirstOrDefault(l => string.Equals(l.Name, name, StringComparison.Ordinal));
@@ -46,7 +50,7 @@ namespace RevitMCPCommandSet.Services.Datums
             if (existing != null && defaults.IfExists == "error")
                 throw new ArgumentException($"Level '{name}' already exists.");
             if (existing != null && defaults.IfExists == "skip")
-                return Describe(existing, source, "skipped", 0, new JArray());
+                return Describe(existing, source, "skipped", 0, new JArray(), units);
 
             var level = existing ?? Level.Create(doc, elevation);
             if (existing != null)
@@ -60,7 +64,7 @@ namespace RevitMCPCommandSet.Services.Datums
 
             level.get_Parameter(BuiltInParameter.LEVEL_IS_BUILDING_STORY)?.Set(defaults.IsBuildingStory ? 1 : 0);
             var views = defaults.MatchExtents ? MatchExtents(doc, source, level) : 0;
-            return Describe(level, source, existing == null ? "created" : "updated", views, CreatePlans(doc, level, defaults.PlanViews));
+            return Describe(level, source, existing == null ? "created" : "updated", views, CreatePlans(doc, level, defaults.PlanViews), units);
         }
 
         /// <summary>
@@ -117,25 +121,28 @@ namespace RevitMCPCommandSet.Services.Datums
                 created.Add(new JObject { ["id"] = view.Id.GetValue(), ["name"] = view.Name, ["type"] = type });
         }
 
-        private static object Describe(Level level, Level source, string action, int matchedViews, JArray createdViews)
+        private static object Describe(Level level, Level source, string action, int matchedViews, JArray createdViews, WireUnits units)
         {
-            return new JObject
+            var result = new JObject
             {
                 ["action"] = action,
                 ["levelId"] = level.Id.GetValue(),
                 ["name"] = level.Name,
-                ["elevation"] = DocumentationUtils.FeetToMm(level.Elevation),
+                ["elevation"] = units.FromInternal(level.Elevation),
                 ["sourceLevelId"] = source.Id.GetValue(),
                 ["sourceName"] = source.Name,
-                ["offset"] = DocumentationUtils.FeetToMm(level.Elevation - source.Elevation),
+                ["offset"] = units.FromInternal(level.Elevation - source.Elevation),
                 ["matchedViews"] = matchedViews,
                 ["createdViews"] = createdViews
             };
+            if (units.IsImperial) result["units"] = "ft";
+            return result;
         }
 
         private class Defaults
         {
             public double Offset;
+            public bool OffsetProvided;
             public string Suffix;
             public string IfExists;
             public bool MatchExtents;

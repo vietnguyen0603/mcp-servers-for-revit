@@ -19,20 +19,21 @@ namespace RevitMCPCommandSet.Services.Foundations
             var set = parameters["set"] as JObject
                       ?? throw new ArgumentException("'set' is required.");
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var piers = FindPiers(doc, filter).OrderBy(p => p.Id.GetValue()).ToList();
 
             if (parameters.Value<bool?>("dryRun") ?? false)
             {
                 return Ok($"Dry run: {piers.Count} foundation pier(s) match.", new JObject
                 {
-                    ["matched"] = new JArray(piers.Select(Describe)),
+                    ["matched"] = new JArray(piers.Select(p => Describe(p, units))),
                     ["total"] = piers.Count
                 });
             }
 
             var target = ResolveTarget(doc, set);
             var results = DocumentationUtils.RunBatch(doc, "MCP: Modify Foundation Piers", new JArray(piers.Select(p => p.Id.GetValue())),
-                token => Modify(doc, doc.GetElement(token.Value<long>().ToRevitElementId()) as FamilyInstance, target, set));
+                token => Modify(doc, doc.GetElement(token.Value<long>().ToRevitElementId()) as FamilyInstance, target, set, units));
             return Ok($"Modified {results.Count(r => r.Value<bool>("success"))} of {results.Count} foundation pier(s).",
                 DocumentationUtils.Summarize(results));
         }
@@ -51,7 +52,7 @@ namespace RevitMCPCommandSet.Services.Foundations
                 .Where(p => Matches(LevelName(doc, p), levelName));
         }
 
-        private static object Modify(Document doc, FamilyInstance pier, FamilySymbol target, JObject set)
+        private static object Modify(Document doc, FamilyInstance pier, FamilySymbol target, JObject set, WireUnits units)
         {
             if (pier == null || !IsFoundationPier(pier))
                 throw new ArgumentException("The matched element is no longer a structural foundation pier.");
@@ -71,28 +72,28 @@ namespace RevitMCPCommandSet.Services.Foundations
                 }
             }
 
-            var lengthMm = set.Value<double?>("lengthMm");
-            if (lengthMm.HasValue)
+            var length = set.Value<double?>(units.Key("lengthMm"));
+            if (length.HasValue)
             {
                 var names = string.IsNullOrWhiteSpace(set.Value<string>("lengthParameter"))
                     ? DefaultLengthParameters
                     : new[] { set.Value<string>("lengthParameter") };
-                if (lengthMm <= 0)
-                    throw new ArgumentException("'lengthMm' must be positive (mm).");
-                if (!SetLength(pier, names, DocumentationUtils.MmToFeet(lengthMm.Value), out var name))
+                if (length <= 0)
+                    throw new ArgumentException($"'{units.Key("lengthMm")}' must be positive ({units.WireUnit}).");
+                if (!SetLength(pier, names, units.ToInternal(length.Value), out var name))
                     warnings.Add($"No writable length parameter was found ({string.Join(", ", names)}).");
                 else
                     changed.Add(name);
             }
 
             doc.Regenerate();
-            var result = Describe(pier);
+            var result = Describe(pier, units);
             result["changed"] = changed;
             if (warnings.Count > 0) result["warnings"] = warnings;
             return result;
         }
 
-        private static JObject Describe(FamilyInstance pier)
+        private static JObject Describe(FamilyInstance pier, WireUnits units)
         {
             var result = new JObject
             {
@@ -102,7 +103,8 @@ namespace RevitMCPCommandSet.Services.Foundations
                 ["mark"] = Mark(pier)
             };
             var length = FindLength(pier, DefaultLengthParameters);
-            if (length != null) result["lengthMm"] = DocumentationUtils.FeetToMm(length.Value.parameter.AsDouble());
+            if (length != null) result[units.Key("lengthMm")] = units.FromInternal(length.Value.parameter.AsDouble());
+            if (units.IsImperial) result["units"] = units.WireUnit;
             return result;
         }
 

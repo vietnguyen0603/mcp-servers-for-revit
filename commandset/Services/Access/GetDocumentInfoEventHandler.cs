@@ -35,13 +35,14 @@ namespace RevitMCPCommandSet.Services.Access
             }
 
             var activeView = uiDoc.ActiveView;
+            var wireUnits = WireUnits.Resolve(doc);
             var levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
                 .OrderBy(l => l.Elevation)
                 .Select(l => new JObject
                 {
                     ["id"] = l.Id.GetValue(),
                     ["name"] = l.Name,
-                    ["elevation"] = DocumentationUtils.FeetToMm(l.Elevation)
+                    ["elevation"] = wireUnits.FromInternal(l.Elevation)
                 });
 
             var openDocuments = new JArray();
@@ -81,6 +82,8 @@ namespace RevitMCPCommandSet.Services.Access
                 ["openDocumentCount"] = openDocuments.Count,
                 ["openDocuments"] = openDocuments
             };
+            if (wireUnits.IsImperial)
+                info["units"] = wireUnits.WireUnit;
 
             return Ok($"Document '{doc.Title}'.", info);
         }

@@ -40,6 +40,7 @@ namespace RevitMCPCommandSet.Services
 
             try
             {
+                var wu = WireUnits.Resolve(doc);
                 var elementIds = new List<int>();
                 _warnings.Clear();
                 foreach (var data in CreatedInfo)
@@ -55,10 +56,10 @@ namespace RevitMCPCommandSet.Services
                     Level topLevel = null;
                     double topOffset = -1;  // ft
                     double baseOffset = -1; // ft
-                    baseLevel = doc.FindNearestLevel(data.BaseLevel / 304.8);
-                    baseOffset = (data.BaseOffset + data.BaseLevel) / 304.8 - baseLevel.Elevation;
-                    topLevel = doc.FindNearestLevel((data.BaseLevel + data.BaseOffset + data.Height) / 304.8);
-                    topOffset = (data.BaseLevel + data.BaseOffset + data.Height) / 304.8 - topLevel.Elevation;
+                    baseLevel = doc.FindNearestLevel(wu.ToInternal(data.BaseLevel));
+                    baseOffset = wu.ToInternal(data.BaseOffset + data.BaseLevel) - baseLevel.Elevation;
+                    topLevel = doc.FindNearestLevel(wu.ToInternal(data.BaseLevel + data.BaseOffset + data.Height));
+                    topOffset = wu.ToInternal(data.BaseLevel + data.BaseOffset + data.Height) - topLevel.Elevation;
                     if (baseLevel == null)
                         continue;
 
@@ -134,7 +135,7 @@ namespace RevitMCPCommandSet.Services
 
                         var instance = doc.CreateInstance(
                             symbol,
-                            JZPoint.ToXYZ(data.LocationPoint),
+                            JZPoint.ToXYZ(data.LocationPoint, wu),
                             null,           // locationLine
                             baseLevel,
                             topLevel,
@@ -166,7 +167,7 @@ namespace RevitMCPCommandSet.Services
                                         LocationCurve locCurve = hostWall.Location as LocationCurve;
                                         if (locCurve != null)
                                         {
-                                            XYZ originalPt = JZPoint.ToXYZ(data.LocationPoint);
+                                             XYZ originalPt = JZPoint.ToXYZ(data.LocationPoint, wu);
                                             XYZ wallStart = locCurve.Curve.GetEndPoint(0);
                                             XYZ wallEnd = locCurve.Curve.GetEndPoint(1);
                                             XYZ wallDir = new XYZ(wallEnd.X - wallStart.X, wallEnd.Y - wallStart.Y, 0).Normalize();
@@ -203,7 +204,7 @@ namespace RevitMCPCommandSet.Services
                                 builtInCategory != BuiltInCategory.OST_Doors &&
                                 builtInCategory != BuiltInCategory.OST_Windows)
                             {
-                                XYZ origin = JZPoint.ToXYZ(data.LocationPoint);
+                                XYZ origin = JZPoint.ToXYZ(data.LocationPoint, wu);
                                 Line rotationAxis = Line.CreateBound(origin, origin + XYZ.BasisZ);
                                 double angleRadians = data.Rotation * Math.PI / 180.0;
                                 ElementTransformUtils.RotateElement(doc, instance.Id, rotationAxis, angleRadians);

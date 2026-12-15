@@ -10,7 +10,7 @@ const offsetMm = z.number().finite().optional();
 export function registerSetViewRangeTool(server: McpServer) {
   server.tool(
     "set_view_range",
-    "Set the view range of plan views: top, cut plane, bottom and view depth. Offsets are millimetres relative to each plane's associated level (the cut plane uses the view's level). Views whose view range is controlled by a view template are reported as errors. Returns the resulting range per view.",
+    "Set the view range of plan views: top, cut plane, bottom and view depth. Offsets use the active wire unit (millimetres for metric projects, feet for imperial projects) relative to each plane's associated level (the cut plane uses the view's level). Views whose view range is controlled by a view template are reported as errors. Returns the resulting range per view.",
     {
       views: z
         .array(

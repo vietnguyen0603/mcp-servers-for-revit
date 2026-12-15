@@ -20,14 +20,15 @@ namespace RevitMCPCommandSet.Services.Library
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var wireUnits = WireUnits.Resolve(doc);
             var items = DocumentationUtils.RequireArray(parameters, "references");
             var results = DocumentationUtils.RunBatch(doc, "MCP: Create View References", items,
-                item => Create(doc, (JObject)item));
+                item => Create(doc, wireUnits, (JObject)item));
             return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} view references.",
                 DocumentationUtils.Summarize(results));
         }
 
-        private static object Create(Document doc, JObject item)
+        private static object Create(Document doc, WireUnits wireUnits, JObject item)
         {
             var parent = DocumentationUtils.GetElement<View>(doc, DocumentationUtils.ReadId(item, "parentViewId"))
                          ?? throw new ArgumentException("'parentViewId' does not refer to a view.");
@@ -39,10 +40,10 @@ namespace RevitMCPCommandSet.Services.Library
                 throw new ArgumentException("The parent and target views must differ.");
 
             var kind = (item.Value<string>("kind") ?? "callout").Trim().ToLowerInvariant();
-            var first = DocumentationUtils.ReadPointMm(item["start"])
-                        ?? throw new ArgumentException("'start' is required (mm).");
-            var second = DocumentationUtils.ReadPointMm(item["end"])
-                         ?? throw new ArgumentException("'end' is required (mm).");
+            var first = wireUnits.ReadPoint(item["start"])
+                        ?? throw new ArgumentException($"'start' is required ({wireUnits.WireUnit}).");
+            var second = wireUnits.ReadPoint(item["end"])
+                         ?? throw new ArgumentException($"'end' is required ({wireUnits.WireUnit}).");
 
             ICollection<ElementId> before;
             switch (kind)

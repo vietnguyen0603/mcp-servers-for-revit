@@ -96,7 +96,7 @@ export type SlabItem = z.infer<typeof slabItemSchema>;
 export function registerCreateSlabsTool(server: McpServer) {
   server.tool(
     "create_slabs",
-    "Create floors / structural slabs and foundation slabs from polygons, with openings (inner loops), arcs, per-slab level offsets (step zones such as -50/-100/-1100 mm), a slope arrow and a mark. All lengths are millimetres. " +
+    "Create floors / structural slabs and foundation slabs from polygons, with openings (inner loops), arcs, per-slab level offsets, a slope arrow and a mark. Model lengths use the active wire unit (millimetres for metric projects, feet for imperial projects). " +
       "zones:[{boundary, thickness|typeId|typeName, offset?}] cut each zone out of the slab and create it as its own slab (PT band zones, thickened or recessed areas); invalid zones (outside the boundary or overlapping openings/zones) are skipped with a warning. " +
       "dropPanels:[{boundary, depth}] add slabs of thickness = depth hung under the slab soffit (drop panels / thickenings). " +
       "Type: typeId, typeName, or thickness (finds/creates 'Slab <t>mm'), else the default type. foundation:true makes a structural foundation slab (basement slab, raft). " +

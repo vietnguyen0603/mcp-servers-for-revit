@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { WireUnit } from "./wireUnits.js";
 
 /**
  * Length input for the drafting tools: plain numbers stay millimetres exactly
@@ -13,6 +14,8 @@ const MM_PER: Record<LengthUnit, number> = { mm: 1, cm: 10, m: 1000, in: 25.4, f
 export interface ParseLengthOptions {
   /** Unit of a string without any unit mark, e.g. "300" or "1 1/2" (default mm). */
   defaultUnit?: LengthUnit;
+  /** Wire unit for the parsed result (default mm). */
+  wireUnit?: WireUnit;
 }
 
 // A number: whole/decimal ("12", "1.5", ".75"), a fraction ("3/4"), or a
@@ -57,7 +60,7 @@ function normalize(text: string): string {
 }
 
 /**
- * Parses a length to millimetres. Numbers are returned unchanged (mm).
+ * Parses a length to the active wire unit. Numbers are returned unchanged.
  * Throws an Error with a readable message for unparseable input.
  */
 export function parseLength(input: number | string, options: ParseLengthOptions = {}): number {
@@ -81,7 +84,7 @@ export function parseLength(input: number | string, options: ParseLengthOptions 
   if (metric) {
     const unit = metric[2];
     const mmPerUnit = unit.startsWith("mm") || unit.startsWith("milli") ? 1 : unit.startsWith("c") ? 10 : 1000;
-    return finish(sign * Number(metric[1]) * mmPerUnit, original);
+    return finish(toWireUnit(sign * Number(metric[1]) * mmPerUnit, options.wireUnit), original);
   }
 
   const imperial = text.match(IMPERIAL);
@@ -94,15 +97,37 @@ export function parseLength(input: number | string, options: ParseLengthOptions 
     if (feet !== undefined) {
       // After a foot mark a bare number is inches: 2'-9 == 2'-9"
       const total = amount(feet) * MM_PER.ft + (inches !== undefined ? amount(inches) * MM_PER.in : 0);
-      return finish(sign * total, original);
+      return finish(toWireUnit(sign * total, options.wireUnit), original);
     }
-    const unit: LengthUnit = inchMark ? "in" : options.defaultUnit ?? "mm";
-    return finish(sign * amount(inches as string) * MM_PER[unit], original);
+    const unit: LengthUnit = inchMark ? "in" : options.defaultUnit ?? (options.wireUnit === "ft" ? "ft" : "mm");
+    return finish(toWireUnit(sign * amount(inches as string) * MM_PER[unit], options.wireUnit), original);
   }
 
   throw new Error(
     `'${original}' is not a length; use mm numbers or strings like 300mm, 2'-9", 3/4", 1'-0 1/2", 12 in`
   );
+}
+
+const wireLength = Symbol("wireLength");
+
+export type WireLength = number;
+
+function taggedLength(text: string, millimetres: number): WireLength {
+  const value = new Number(millimetres) as unknown as { [wireLength]: string };
+  Object.defineProperty(value, wireLength, { value: text });
+  return value as unknown as WireLength;
+}
+
+export function isWireLength(value: unknown): value is WireLength {
+  return value instanceof Number && wireLength in value;
+}
+
+export function wireLengthText(value: WireLength): string {
+  return (value as unknown as { [wireLength]: string })[wireLength];
+}
+
+function toWireUnit(mm: number, wireUnit: WireUnit | undefined): number {
+  return wireUnit === "ft" ? mm / MM_PER.ft : mm;
 }
 
 function finish(value: number, original: string): number {
@@ -126,12 +151,9 @@ export function tryParseLength(input: number | string, options?: ParseLengthOpti
   }
 }
 
-const LENGTH_HINT = `number = mm, or a string with units: 2'-9", 3/4", 1'-0 1/2", 12 in, 300mm`;
+const LENGTH_HINT = `number in the active wire unit, or a string with units: 2'-9", 3/4", 1'-0 1/2", 12 in, 300mm`;
 
-/**
- * Zod schema for one length: a finite number (mm, unchanged) or a string with
- * units converted to mm. The parsed value is always a number in mm.
- */
+/** Zod schema for one metric-wire length; numbers stay unchanged and strings become mm. */
 export const lengthSchema = z
   .union([z.number().finite(), z.string().min(1).max(64)])
   .transform((value, ctx) => {
@@ -145,20 +167,81 @@ export const lengthSchema = z
   })
   .describe(`Length: ${LENGTH_HINT}`);
 
-/** A positive length (mm after parsing), optionally capped. */
+/** Creates length schemas for a known active wire unit without mutable global state. */
+export function lengthSchemaFor(wireUnit: WireUnit) {
+  return z
+    .union([z.number().finite(), z.string().min(1).max(64)])
+    .transform((value, ctx) => {
+      if (typeof value === "number") return value;
+      try {
+        return parseLength(value, { wireUnit });
+      } catch (error) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: error instanceof Error ? error.message : String(error) });
+        return z.NEVER;
+      }
+    })
+    .describe(`Length: ${LENGTH_HINT}`);
+}
+
+/** A positive metric-wire length (mm after parsing), optionally capped. */
 export function positiveLengthSchema(maxMm?: number) {
   return lengthSchema.refine((v) => v > 0 && (maxMm === undefined || v <= maxMm), {
     message: maxMm === undefined ? "must be a positive length" : `must be a positive length up to ${maxMm} mm`,
   });
 }
 
-/** {x, y} point whose coordinates accept numbers (mm) or unit strings. */
+export const wireLengthSchema = z
+  .union([z.number().finite(), z.string().min(1).max(64)])
+  .transform((value, ctx) => {
+    if (typeof value === "number") return value;
+    try {
+      return taggedLength(value, parseLength(value));
+    } catch (error) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: error instanceof Error ? error.message : String(error) });
+      return z.NEVER;
+    }
+  })
+  .describe(`Length: ${LENGTH_HINT}`);
+
+export function wirePositiveLengthSchema(maxMm?: number) {
+  return wireLengthSchema.refine((v) => v > 0 && (maxMm === undefined || v <= maxMm), {
+    message: maxMm === undefined ? "must be a positive length" : `must be a positive length up to ${maxMm} mm`,
+  });
+}
+
+export function positiveLengthSchemaFor(wireUnit: WireUnit, max?: number) {
+  return lengthSchemaFor(wireUnit).refine((v) => v > 0 && (max === undefined || v <= max), {
+    message: max === undefined ? "must be a positive length" : `must be a positive length up to ${max}`,
+  });
+}
+
+/** {x, y} point whose coordinates accept metric-wire numbers or unit strings. */
 export const point2LengthSchema = z.object({
   x: lengthSchema.describe(`X: ${LENGTH_HINT}`),
   y: lengthSchema.describe(`Y: ${LENGTH_HINT}`),
 });
 
-/** {x, y, z?} point whose coordinates accept numbers (mm) or unit strings. */
+/** {x, y, z?} point whose coordinates accept metric-wire numbers or unit strings. */
 export const point3LengthSchema = point2LengthSchema.extend({
   z: lengthSchema.optional().describe(`Z (default 0): ${LENGTH_HINT}`),
 });
+
+export const wirePoint2LengthSchema = z.object({
+  x: wireLengthSchema.describe(`X: ${LENGTH_HINT}`),
+  y: wireLengthSchema.describe(`Y: ${LENGTH_HINT}`),
+});
+
+export const wirePoint3LengthSchema = wirePoint2LengthSchema.extend({
+  z: wireLengthSchema.optional().describe(`Z (default 0): ${LENGTH_HINT}`),
+});
+
+export function point2LengthSchemaFor(wireUnit: WireUnit) {
+  const length = lengthSchemaFor(wireUnit);
+  return z.object({ x: length.describe(`X: ${LENGTH_HINT}`), y: length.describe(`Y: ${LENGTH_HINT}`) });
+}
+
+export function point3LengthSchemaFor(wireUnit: WireUnit) {
+  return point2LengthSchemaFor(wireUnit).extend({
+    z: lengthSchemaFor(wireUnit).optional().describe(`Z (default 0): ${LENGTH_HINT}`),
+  });
+}

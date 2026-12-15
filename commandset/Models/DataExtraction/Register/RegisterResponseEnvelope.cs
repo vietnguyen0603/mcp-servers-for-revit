@@ -50,5 +50,14 @@ namespace RevitMCPCommandSet.Models.DataExtraction.Register
         /// </summary>
         [JsonProperty("page")]
         public PageInfo Page { get; set; } = new PageInfo();
+
+        /// <summary>
+        ///     Wire unit for all model-space length values in this response.
+        ///     "mm" (default, omitted) or "ft" (imperial project — raw decimal feet).
+        ///     JSON property names retain their "Mm" suffix in both modes; consumers
+        ///     must check this field when interpreting length values.
+        /// </summary>
+        [JsonProperty("units", NullValueHandling = NullValueHandling.Ignore)]
+        public string Units { get; set; }
     }
 }

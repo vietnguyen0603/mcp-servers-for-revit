@@ -54,7 +54,7 @@ export type StairItem = z.infer<typeof stairItemSchema>;
 export function registerCreateStairsTool(server: McpServer) {
   server.tool(
     "create_stairs",
-    "Create component stairs between two levels in bulk. All lengths are millimetres. Each item makes straight stairs from baseLevel(+baseOffset) to topLevel(+topOffset) starting at `start` (centre of the first riser) going up along `direction` or angleDeg, with run `width`. " +
+    "Create component stairs between two levels in bulk. Model lengths use the active wire unit (millimetres for metric projects, feet for imperial projects). Each item makes straight stairs from baseLevel(+baseOffset) to topLevel(+topOffset) starting at `start` (centre of the first riser) going up along `direction` or angleDeg, with run `width`. " +
       "flights:1 = one straight run; flights:2 = U-shaped stairs: the risers are split over two parallel runs joined by a mid landing (landingDepth, else an automatic landing), the second run placed `gap` mm beside the first on `side` (left/right). " +
       "riserCount defaults to ceil(height / max riser height of the stairs type); treadDepth defaults to the type's minimum tread depth; stairsTypeName/stairsTypeId pick the type. " +
       "Items come from `stairs` and/or a local dataFile (JSON/JSONL/CSV; CSV headers like start.x,start.y). Each stair is its own undo step; each item reports id, riser count, actual riser height, tread depth, run and landing ids and warnings.",

@@ -57,7 +57,7 @@ describe("create_text_note extents and imperial input", () => {
     await tool.invoke({
       notes: [{ text: "TYP.", location: { x: "2'-9\"", y: "3/4\"" }, width: '1 1/2"', fitWidth: true, measure: true }],
     });
-    const sent = sendCommand.mock.calls[0][1] as any;
+    const sent = sendCommand.mock.calls.at(-1)![1] as any;
     expect(sent.notes[0].location).toEqual({ x: 838.2, y: 19.05 });
     expect(sent.notes[0].width).toBe(38.1);
     expect(sent.notes[0]).toMatchObject({ fitWidth: true, measure: true });
@@ -86,7 +86,7 @@ describe("modify_annotations setCurve and curve copies", () => {
         { action: "setCurve", elementIds: [10], start: { x: 0, y: 0 }, end: { x: 100, y: 0 }, mid: { x: 50, y: 20 } },
       ],
     });
-    const sent = sendCommand.mock.calls[0][1] as any;
+    const sent = sendCommand.mock.calls.at(-1)![1] as any;
     expect(sent.operations[0].end).toEqual({ x: 304.8, y: 0 });
     expect(sent.operations[1].mid).toEqual({ x: 50, y: 20 });
     expect(() => tool.parse({ operations: [{ action: "setCurve", elementIds: [9], start: { x: 0, y: 0 } }] })).toThrow();
@@ -130,8 +130,8 @@ describe("create_detail_lines imperial input", () => {
     const parsed = tool.parse({
       lines: [{ center: { x: "1'", y: 0 }, radius: '3"' }],
     }) as any;
-    expect(parsed.lines[0].center).toEqual({ x: 304.8, y: 0 });
-    expect(parsed.lines[0].radius).toBe(76.2);
+    expect(Number(parsed.lines[0].center.x)).toBe(304.8);
+    expect(Number(parsed.lines[0].radius)).toBe(76.2);
   });
 });
 

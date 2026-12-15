@@ -26,6 +26,7 @@ namespace RevitMCPCommandSet.Services.Datums
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var viewTokens = DocumentationUtils.RequireArray(parameters, "views");
             var defaultSide = ReadSide(parameters.Value<string>("bubbles"));
             var groups = new List<KeyValuePair<List<JToken>, string>>();
@@ -41,7 +42,7 @@ namespace RevitMCPCommandSet.Services.Datums
                 }
             }
 
-            var extents = ReadExtents(parameters["extents"]);
+            var extents = ReadExtents(parameters["extents"], units);
             var requestedGrids = (parameters["grids"] as JArray)?.ToList();
             var propagateTargets = (parameters["propagateToViews"] as JArray)?.Select(t => t.Value<long>()).ToList();
             var verbose = parameters.Value<bool?>("verbose") ?? false;
@@ -67,7 +68,7 @@ namespace RevitMCPCommandSet.Services.Datums
                 {
                     try
                     {
-                        viewResults.Add(ProcessView(doc, view, allGrids, requestedGrids, defaultSide, groups, extents, verbose,
+                        viewResults.Add(ProcessView(doc, view, allGrids, requestedGrids, defaultSide, groups, extents, verbose, units,
                             ref changedGrids));
                     }
                     catch (Exception ex)
@@ -91,7 +92,7 @@ namespace RevitMCPCommandSet.Services.Datums
 
             return Ok($"Updated grid display in {views.Count} view(s) ({changedGrids} grid edits)." +
                       (verbose ? "" : " Compact result: pass verbose:true for every grid's detail."),
-                new { views = viewResults });
+                units.IsImperial ? new JObject { ["views"] = viewResults, ["units"] = "ft" } : new { views = viewResults });
         }
 
         /// <summary>
@@ -101,7 +102,7 @@ namespace RevitMCPCommandSet.Services.Datums
         ///     verbose adds every grid's bubble/extent detail under 'grids'.
         /// </summary>
         private static JObject ProcessView(Document doc, View view, List<Grid> allGrids, List<JToken> requestedGrids,
-            string defaultSide, List<KeyValuePair<List<JToken>, string>> groups, Extents extents, bool verbose,
+            string defaultSide, List<KeyValuePair<List<JToken>, string>> groups, Extents extents, bool verbose, WireUnits units,
             ref int changedGrids)
         {
             var result = new JObject { ["viewId"] = view.Id.GetValue(), ["viewName"] = view.Name };
@@ -155,7 +156,7 @@ namespace RevitMCPCommandSet.Services.Datums
                 {
                     if (rect != null)
                     {
-                        var extentResult = ClipToRect(grid, view, transform, rect);
+                        var extentResult = ClipToRect(grid, view, transform, rect, units);
                         item["extents"] = extentResult;
                         if (extentResult.StartsWith("clipped", StringComparison.Ordinal))
                         {
@@ -340,7 +341,7 @@ namespace RevitMCPCommandSet.Services.Datums
             public bool Paper;
         }
 
-        private static Extents ReadExtents(JToken token)
+        private static Extents ReadExtents(JToken token, WireUnits units)
         {
             if (token == null || token.Type == JTokenType.Null)
                 return null;
@@ -359,7 +360,7 @@ namespace RevitMCPCommandSet.Services.Datums
                     throw new ArgumentException("Give offsetMm or offsetPaperMm, not both.");
                 return paper.HasValue
                     ? new Extents { OffsetFeet = DocumentationUtils.MmToFeet(paper.Value), Paper = true }
-                    : new Extents { OffsetFeet = DocumentationUtils.MmToFeet(model ?? 0) };
+                    : new Extents { OffsetFeet = units.ToInternal(model ?? 0) };
             }
 
             throw new ArgumentException("'extents' must be \"clipToCrop\" or {offsetMm} / {offsetPaperMm}.");
@@ -401,7 +402,7 @@ namespace RevitMCPCommandSet.Services.Datums
             return rect;
         }
 
-        private static string ClipToRect(Grid grid, View view, Transform toView, double[] rect)
+        private static string ClipToRect(Grid grid, View view, Transform toView, double[] rect, WireUnits units)
         {
             if (!(GridCurve(grid, view) is Line line))
                 return "unchanged (arc grid)";
@@ -429,7 +430,7 @@ namespace RevitMCPCommandSet.Services.Datums
             if (!grid.IsCurveValidInView(DatumExtentType.ViewSpecific, view, clipped))
                 return "unchanged (Revit rejected the clipped curve for this view)";
             grid.SetCurveInView(DatumExtentType.ViewSpecific, view, clipped);
-            return $"clipped ({DocumentationUtils.FeetToMm(clipped.Length)} mm)";
+            return $"clipped ({units.FromInternal(clipped.Length)} {units.WireUnit})";
         }
 
         /// <summary>Liang-Barsky slab clip of origin + t * delta against [min, max].</summary>

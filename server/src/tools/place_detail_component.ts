@@ -5,7 +5,7 @@ import {
   parameterValuesSchema,
   sendDocumentationCommand,
 } from "../utils/documentationSchemas.js";
-import { point3LengthSchema } from "../utils/lengthInput.js";
+import { wirePoint3LengthSchema as point3LengthSchema } from "../utils/lengthInput.js";
 
 const componentSchema = z
   .object({
@@ -40,7 +40,7 @@ const componentSchema = z
 export function registerPlaceDetailComponentTool(server: McpServer) {
   server.tool(
     "place_detail_component",
-    "Place detail component families (Detail Items) in a view. Point-based families use location and optional rotation; line-based families use start and end. Coordinates are millimetres (numbers) or strings with units such as 2'-9\" or 3/4\", projected onto the view plane. copyFromElementId copies an existing detail item (e.g. a hand-placed line-based arrow or break line that Revit will not create via the API) into the view and moves it to start/end or location. Instance parameters may be set per component; numeric values use project display units.",
+    "Place detail component families (Detail Items) in a view. Point-based families use location and optional rotation; line-based families use start and end. Model coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects); sheet and drafting-view coordinates stay millimetres. Strings may carry units such as 2'-9\" or 3/4\", projected onto the view plane. copyFromElementId copies an existing detail item (e.g. a hand-placed line-based arrow or break line that Revit will not create via the API) into the view and moves it to start/end or location. Instance parameters may be set per component; numeric values use project display units.",
     {
       viewId: elementIdSchema.optional().describe("View (default active view)"),
       components: z.array(componentSchema).min(1).max(500),

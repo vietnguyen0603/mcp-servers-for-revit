@@ -64,7 +64,7 @@ const viewSchema = z
 export function registerCreateViewTool(server: McpServer) {
   server.tool(
     "create_view",
-    "Create Revit views: floor, ceiling and structural plans (per level), sections (from a plan cut line), elevations (marker at a point looking in a plan direction), isometric 3D views and drafting views. Optionally set name, scale, detail level and view template. All coordinates are millimetres. Per-view errors are reported without discarding the other views, and the whole batch is one undo step.",
+    "Create Revit views: floor, ceiling and structural plans (per level), sections (from a plan cut line), elevations (marker at a point looking in a plan direction), isometric 3D views and drafting views. Optionally set name, scale, detail level and view template. Model coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects); drafting-view coordinates stay millimetres. Per-view errors are reported without discarding the other views, and the whole batch is one undo step.",
     {
       views: z.array(viewSchema).min(1).max(100).describe("Views to create"),
     },

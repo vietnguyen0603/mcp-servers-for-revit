@@ -25,7 +25,7 @@ const axisAssignmentSchema = z.object({
 export function registerGetGridRegisterDataTool(server: McpServer) {
   server.tool(
     "get_grid_register_data",
-    "Return register-ready grid data from the current Revit project: one record per named grid instance, including axis family, direction, and coordinate in millimetres (mm). Grid curves are preserved for curved, radial, and skewed grids where scalar coordinates do not apply.",
+    "Return register-ready grid data from the current Revit project: one record per named grid instance, including axis family, direction, and coordinate in the active wire unit (millimetres for metric projects, feet for imperial projects). Grid curves are preserved for curved, radial, and skewed grids where scalar coordinates do not apply.",
     {
       ...sharedRegisterInputShape,
       originGridUniqueId: z

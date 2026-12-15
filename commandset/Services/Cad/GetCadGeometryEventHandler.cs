@@ -20,16 +20,17 @@ namespace RevitMCPCommandSet.Services.Cad
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var view = DocumentationUtils.GetElement<View>(doc, DocumentationUtils.ReadId(parameters, "viewId"));
             if (DocumentationUtils.ReadId(parameters, "importId") == null)
-                return List(doc, view);
+                return List(doc, view, units);
 
             var instance = CadUtils.RequireImport(doc, parameters);
             var summary = parameters.Value<bool?>("summary") ?? false;
             var maxItems = Math.Max(1, parameters.Value<int?>("maxItems") ?? 5000);
             var layerFilter = CadUtils.Matcher(CadUtils.ReadStrings(parameters["layers"]));
             var excludeFilter = CadUtils.Matcher(CadUtils.ReadStrings(parameters["excludeLayers"]));
-            var region = CadRegion.Read(parameters["region"], parameters.Value<string>("regionMode"));
+            var region = CadRegion.Read(parameters["region"], parameters.Value<string>("regionMode"), units);
             var kinds = new HashSet<string>(CadUtils.ReadStrings(parameters["kinds"]).Select(k => k.ToLowerInvariant()));
             if (kinds.Count == 0)
                 kinds = new HashSet<string>(AllKinds.Where(k => k != "solids"));
@@ -63,8 +64,8 @@ namespace RevitMCPCommandSet.Services.Cad
                 var layer = new JObject { ["name"] = group.Key, ["counts"] = counts };
                 if (extent.HasExtent)
                 {
-                    layer["extents"] = Extents(extent);
-                    layer["zRange"] = new JArray(CadUtils.Mm(extent.MinZ), CadUtils.Mm(extent.MaxZ));
+                    layer["extents"] = Extents(extent, units);
+                    layer["zRange"] = new JArray(CadUtils.Value(extent.MinZ, units), CadUtils.Value(extent.MaxZ, units));
                 }
 
                 if (!summary)
@@ -83,7 +84,7 @@ namespace RevitMCPCommandSet.Services.Cad
                         var key = KindKey(item.Kind);
                         if (!arrays.TryGetValue(key, out var array))
                             arrays[key] = array = new JArray();
-                        array.Add(Encode(item));
+                        array.Add(Encode(item, units));
                         emitted++;
                     }
 
@@ -97,13 +98,13 @@ namespace RevitMCPCommandSet.Services.Cad
             var response = new JObject
             {
                 ["import"] = JObject.FromObject(CadUtils.Describe(doc, instance)),
-                ["transform"] = JObject.FromObject(CadUtils.TransformInfo(instance.GetTotalTransform())),
-                ["units"] = "mm, model coordinates (instance and block transforms applied), rounded to 0.1",
+                ["transform"] = JObject.FromObject(CadUtils.TransformInfo(instance.GetTotalTransform(), units)),
+                ["units"] = units.IsImperial ? "ft" : "mm, model coordinates (instance and block transforms applied), rounded to 0.1",
                 ["format"] = "lines [x1,y1,x2,y2]; arcs [x1,y1,x2,y2,xm,ym] (start,end,mid); circles [cx,cy,r]; polylines/curves [x,y,x,y,...]; solids/hatches counted only",
                 ["note"] = CadUtils.TextNote,
                 ["itemCount"] = items.Count,
                 ["layerCount"] = layers.Count,
-                ["extents"] = all.HasExtent ? Extents(all) : null,
+                ["extents"] = all.HasExtent ? Extents(all, units) : null,
                 ["layers"] = layers
             };
             if (!summary)
@@ -116,7 +117,7 @@ namespace RevitMCPCommandSet.Services.Cad
                       (truncated ? $" (truncated to {maxItems})." : "."), response);
         }
 
-        private static AIResult<object> List(Document doc, View view)
+        private static AIResult<object> List(Document doc, View view, WireUnits units)
         {
             var collector = view != null ? new FilteredElementCollector(doc, view.Id) : new FilteredElementCollector(doc);
             var imports = collector.OfClass(typeof(ImportInstance)).Cast<ImportInstance>()
@@ -125,7 +126,7 @@ namespace RevitMCPCommandSet.Services.Cad
                 .Take(1000)
                 .ToList();
             return Ok($"{imports.Count} CAD imports/links{(view != null ? $" visible in '{view.Name}'" : "")}. Pass 'importId' to read geometry.",
-                new { count = imports.Count, imports, note = CadUtils.TextNote });
+                units.IsImperial ? new { count = imports.Count, imports, note = CadUtils.TextNote, units = units.WireUnit } : new { count = imports.Count, imports, note = CadUtils.TextNote });
         }
 
         private static string KindKey(string kind)
@@ -141,29 +142,29 @@ namespace RevitMCPCommandSet.Services.Cad
             }
         }
 
-        private static JArray Encode(CadItem item)
+        private static JArray Encode(CadItem item, WireUnits units)
         {
             switch (item.Kind)
             {
                 case "line":
-                    return Flat(item.Curve.GetEndPoint(0), item.Curve.GetEndPoint(1));
+                    return Flat(units, item.Curve.GetEndPoint(0), item.Curve.GetEndPoint(1));
                 case "arc":
-                    return Flat(item.Curve.GetEndPoint(0), item.Curve.GetEndPoint(1), item.Curve.Evaluate(0.5, true));
+                    return Flat(units, item.Curve.GetEndPoint(0), item.Curve.GetEndPoint(1), item.Curve.Evaluate(0.5, true));
                 case "circle":
                     var arc = (Arc)item.Curve;
-                    return new JArray(CadUtils.Mm(arc.Center.X), CadUtils.Mm(arc.Center.Y), CadUtils.Mm(arc.Radius));
+                    return new JArray(CadUtils.Value(arc.Center.X, units), CadUtils.Value(arc.Center.Y, units), CadUtils.Value(arc.Radius, units));
                 default:
-                    return Flat(item.Points.ToArray());
+                    return Flat(units, item.Points.ToArray());
             }
         }
 
-        private static JArray Flat(params XYZ[] points)
+        private static JArray Flat(WireUnits units, params XYZ[] points)
         {
             var array = new JArray();
             foreach (var p in points)
             {
-                array.Add(CadUtils.Mm(p.X));
-                array.Add(CadUtils.Mm(p.Y));
+                array.Add(CadUtils.Value(p.X, units));
+                array.Add(CadUtils.Value(p.Y, units));
             }
 
             return array;
@@ -175,14 +176,14 @@ namespace RevitMCPCommandSet.Services.Cad
             target.Grow(new XYZ(item.MaxX, item.MaxY, item.MaxZ));
         }
 
-        private static JObject Extents(CadItem e)
+        private static JObject Extents(CadItem e, WireUnits units)
         {
             return new JObject
             {
-                ["minX"] = CadUtils.Mm(e.MinX),
-                ["minY"] = CadUtils.Mm(e.MinY),
-                ["maxX"] = CadUtils.Mm(e.MaxX),
-                ["maxY"] = CadUtils.Mm(e.MaxY)
+                ["minX"] = CadUtils.Value(e.MinX, units),
+                ["minY"] = CadUtils.Value(e.MinY, units),
+                ["maxX"] = CadUtils.Value(e.MaxX, units),
+                ["maxY"] = CadUtils.Value(e.MaxY, units)
             };
         }
     }

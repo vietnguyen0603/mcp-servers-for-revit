@@ -6,6 +6,7 @@ using Autodesk.Revit.UI;
 using RegisterGeometry;
 using RevitMCPCommandSet.Models.DataExtraction.Register;
 using RevitMCPCommandSet.Services.DataExtraction.Register.Beam;
+using RevitMCPCommandSet.Utils;
 using RevitMCPSDK.API.Interfaces;
 using ElementIdAlias = RevitMCPCommandSet.Utils.ElementIdExtensions;
 using GeometrySupportCategory = RegisterGeometry.SupportCategory;
@@ -164,6 +165,9 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
                 var gridNamesByUid = gridCollection.ToDictionary(g => g.UniqueId, g => g.Name ?? string.Empty);
                 var records = builder.BuildPage(pageKeys, entriesByKey, gridNamesByUid);
 
+                var wireUnits = WireUnits.Resolve(host);
+                RegisterRecordScaler.ScaleBeamRecords(records, wireUnits);
+
                 var snapshot = RegisterSnapshotFactory.Build(
                     host,
                     hostDocumentKey,
@@ -196,6 +200,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Register
                     Records = records,
                     Warnings = _parseWarnings,
                     Page = pageInfo,
+                    Units = wireUnits.IsImperial ? "ft" : null,
                 };
             }
             catch (Exception ex)

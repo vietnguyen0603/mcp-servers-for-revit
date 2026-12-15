@@ -6,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using RevitMCPCommandSet.Models.DataExtraction.Register;
 using RevitMCPCommandSet.Services.DataExtraction.Register;
 using RevitMCPCommandSet.Services.DataExtraction.GridExtraction;
+using RevitMCPCommandSet.Utils;
 using RevitMCPSDK.API.Base;
 
 namespace RevitMCPCommandSet.Commands.DataExtraction
@@ -63,6 +64,8 @@ namespace RevitMCPCommandSet.Commands.DataExtraction
                         .Concat(warnings)
                         .ToList();
                 }
+                if (result.Units == "ft")
+                    return WireUnits.ProjectRecordsToFt((JObject)JToken.FromObject(result));
                 return result;
             }
             catch (RegisterRequestParser.RegisterParseException ex)

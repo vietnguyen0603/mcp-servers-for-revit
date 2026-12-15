@@ -14,15 +14,17 @@ namespace RevitMCPCommandSet.Services.Framing
         public const double LevelTolerance = 1.0 / DocumentationUtils.MmPerFoot;
 
         private readonly Document _doc;
+        private readonly WireUnits _units;
         private readonly BuiltInCategory _category;
         private readonly string _categoryLabel;
         private readonly List<Level> _levels;
         private readonly Dictionary<string, FamilySymbol> _types = new Dictionary<string, FamilySymbol>(StringComparer.OrdinalIgnoreCase);
         private List<FamilySymbol> _symbols;
 
-        public FramingLookup(Document doc, BuiltInCategory category, string categoryLabel)
+        public FramingLookup(Document doc, WireUnits units, BuiltInCategory category, string categoryLabel)
         {
             _doc = doc;
+            _units = units;
             _category = category;
             _categoryLabel = categoryLabel;
             _levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
@@ -101,8 +103,8 @@ namespace RevitMCPCommandSet.Services.Framing
                     return byId;
             }
 
-            return LevelAt(DocumentationUtils.MmToFeet(value))
-                   ?? throw new ArgumentException($"No level with id or elevation {value} mm ({field}). Levels: {LevelList()}.");
+            return LevelAt(_units.ToInternal(value))
+                   ?? throw new ArgumentException($"No level with id or elevation {value} {_units.WireUnit} ({field}). Levels: {LevelList()}.");
         }
 
         /// <summary>The level whose elevation (feet) is within 1 mm of the given one, or null.</summary>
@@ -119,7 +121,7 @@ namespace RevitMCPCommandSet.Services.Framing
 
         private string LevelList()
         {
-            return Join(_levels.Select(l => $"{l.Name} ({DocumentationUtils.FeetToMm(l.Elevation)} mm, id {l.Id.GetValue()})"));
+            return Join(_levels.Select(l => $"{l.Name} ({_units.FromInternal(l.Elevation)} {_units.WireUnit}, id {l.Id.GetValue()})"));
         }
 
         private static string Join(IEnumerable<string> names)
@@ -129,24 +131,24 @@ namespace RevitMCPCommandSet.Services.Framing
         }
 
         /// <summary>Optional millimetre value converted to feet.</summary>
-        public static double? ReadMm(JObject item, string name)
+        public double? ReadMm(JObject item, string name)
         {
             var value = item[name];
             if (value == null || value.Type == JTokenType.Null)
                 return null;
-            return DocumentationUtils.MmToFeet(value.Value<double>());
+            return _units.ToInternal(value.Value<double>());
         }
 
-        public static double RequireMm(JToken item, string name)
+        public double RequireMm(JToken item, string name)
         {
             var value = item?[name];
             if (value == null || (value.Type != JTokenType.Integer && value.Type != JTokenType.Float))
-                throw new ArgumentException($"'{name}' (mm) is required.");
-            return DocumentationUtils.MmToFeet(value.Value<double>());
+                throw new ArgumentException($"'{name}' ({_units.WireUnit}) is required.");
+            return _units.ToInternal(value.Value<double>());
         }
 
         /// <summary>A required {x, y} millimetre plan point, as feet.</summary>
-        public static XYZ RequireXy(JObject item, string name, double z)
+        public XYZ RequireXy(JObject item, string name, double z)
         {
             var point = item[name] ?? throw new ArgumentException($"'{name}' {{x, y}} is required.");
             return new XYZ(RequireMm(point, "x"), RequireMm(point, "y"), z);

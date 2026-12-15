@@ -87,8 +87,10 @@ namespace RevitMCPCommandSet.Services
                 {
                     trans.Start();
 
+                    var wu = WireUnits.Resolve(doc);
+
                     // 1. Resolve Level - Find nearest existing level to the target elevation (like walls do)
-                    Level level = doc.FindNearestLevel(Parameters.Elevation / 304.8);
+                    Level level = doc.FindNearestLevel(wu.ToInternal(Parameters.Elevation));
                     if (level == null)
                     {
                         // Fallback: try to find any level
@@ -103,14 +105,15 @@ namespace RevitMCPCommandSet.Services
                     }
 
                     // Add info about which level was selected
-                    double levelElevationMm = level.Elevation * 304.8;
-                    warnings.Add($"Using level '{level.Name}' at elevation {levelElevationMm:F0}mm (nearest to target elevation {Parameters.Elevation:F0}mm)");
+                    double levelElevationWire = wu.FromInternal(level.Elevation);
+                    warnings.Add($"Using level '{level.Name}' at elevation {levelElevationWire:F3} {wu.WireUnit} (nearest to target elevation {Parameters.Elevation:F3} {wu.WireUnit})");
 
                     // 2. Build rectangular profile (4 curves in closed loop)
                     List<Curve> profileCurves = BuildRectangularProfile(
                         Parameters.XMin, Parameters.XMax,
                         Parameters.YMin, Parameters.YMax,
-                        Parameters.Elevation
+                        Parameters.Elevation,
+                        wu
                     );
 
                     // 3. Map direction edge to curve index
@@ -133,7 +136,7 @@ namespace RevitMCPCommandSet.Services
 
                     // 7. Set layout rule (fixed distance + justification)
                     LayoutRuleFixedDistance layoutRule = new LayoutRuleFixedDistance(
-                        Parameters.Spacing / 304.8,  // spacing in feet
+                        wu.ToInternal(Parameters.Spacing),  // spacing in feet
                         MapJustifyString(Parameters.Justify)  // justification type
                     );
                     beamSystem.LayoutRule = layoutRule;
@@ -143,7 +146,7 @@ namespace RevitMCPCommandSet.Services
 
                     // 8. Apply elevation offset to all beams using Z_OFFSET_VALUE parameter
                     // Note: BeamSystem.Create() places beams at level elevation. We use Z_OFFSET_VALUE to offset them.
-                    double elevationOffsetFt = (Parameters.Elevation / 304.8) - level.Elevation;
+                    double elevationOffsetFt = wu.ToInternal(Parameters.Elevation) - level.Elevation;
 
                     if (Math.Abs(elevationOffsetFt) > 0.001) // Only apply if there's a meaningful offset
                     {
@@ -166,7 +169,7 @@ namespace RevitMCPCommandSet.Services
 
                         if (elevationSetCount > 0)
                         {
-                            warnings.Add($"Applied elevation offset of {Parameters.Elevation:F0}mm to {elevationSetCount} beams");
+                            warnings.Add($"Applied elevation offset of {Parameters.Elevation:F3} {wu.WireUnit} to {elevationSetCount} beams");
                         }
                         else if (beamIdsForElevation.Count > 0)
                         {
@@ -195,17 +198,17 @@ namespace RevitMCPCommandSet.Services
 #endif
 
                     // 10. Read actual spacing from layout rule
-                    double actualSpacing = layoutRule.Spacing * 304.8;  // ft to mm
+                    double actualSpacing = wu.FromInternal(layoutRule.Spacing);
 
                     // 11. Create result with detailed summary
-                    double widthMm = Parameters.XMax - Parameters.XMin;
-                    double heightMm = Parameters.YMax - Parameters.YMin;
+                    double widthWire = Parameters.XMax - Parameters.XMin;
+                    double heightWire = Parameters.YMax - Parameters.YMin;
 
                     string successMessage = $"✓ Successfully created beam system on '{level.Name}'\n" +
                         $"  • Beam count: {beamIdsList.Count}\n" +
                         $"  • Beam type: {beamType.Family.Name}: {beamType.Name}\n" +
-                        $"  • Coverage area: {widthMm:F0}mm × {heightMm:F0}mm\n" +
-                        $"  • Actual spacing: {actualSpacing:F0}mm\n" +
+                        $"  • Coverage area: {widthWire:F3} × {heightWire:F3} {wu.WireUnit}\n" +
+                        $"  • Actual spacing: {actualSpacing:F3} {wu.WireUnit}\n" +
                         $"  • Direction: Perpendicular to {Parameters.DirectionEdge} edge\n" +
                         $"  • Justification: {Parameters.Justify}";
 
@@ -258,7 +261,7 @@ namespace RevitMCPCommandSet.Services
                 errorDetails += $"\n\nParameters used:\n" +
                     $"- Level: {Parameters.LevelName}\n" +
                     $"- Boundary: X({Parameters.XMin}, {Parameters.XMax}), Y({Parameters.YMin}, {Parameters.YMax})\n" +
-                    $"- Spacing: {Parameters.Spacing}mm\n" +
+                    $"- Spacing: {Parameters.Spacing}\n" +
                     $"- Direction: {Parameters.DirectionEdge}\n" +
                     $"- Beam Type: {Parameters.BeamTypeName ?? "Auto-select"}";
 
@@ -394,14 +397,13 @@ namespace RevitMCPCommandSet.Services
         /// <summary>
         /// Build rectangular profile from boundary coordinates
         /// </summary>
-        private List<Curve> BuildRectangularProfile(double xMin, double xMax, double yMin, double yMax, double elevation)
+        private List<Curve> BuildRectangularProfile(double xMin, double xMax, double yMin, double yMax, double elevation, WireUnits wu)
         {
-            // Convert mm to feet
-            double xMinFt = xMin / 304.8;
-            double xMaxFt = xMax / 304.8;
-            double yMinFt = yMin / 304.8;
-            double yMaxFt = yMax / 304.8;
-            double elevFt = elevation / 304.8;
+            double xMinFt = wu.ToInternal(xMin);
+            double xMaxFt = wu.ToInternal(xMax);
+            double yMinFt = wu.ToInternal(yMin);
+            double yMaxFt = wu.ToInternal(yMax);
+            double elevFt = wu.ToInternal(elevation);
 
             List<Curve> curves = new List<Curve>();
 

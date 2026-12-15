@@ -37,9 +37,10 @@ namespace RevitMCPCommandSet.Services.Framing
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var requests = new List<EndRequest>();
-            var top = ReadRequest(doc, parameters["attachTop"], "attachTop", Top);
-            var bottom = ReadRequest(doc, parameters["attachBase"], "attachBase", Base);
+            var top = ReadRequest(doc, units, parameters["attachTop"], "attachTop", Top);
+            var bottom = ReadRequest(doc, units, parameters["attachBase"], "attachBase", Base);
             if (top != null) requests.Add(top);
             if (bottom != null) requests.Add(bottom);
             var detachTop = parameters.Value<bool?>("detachTop") ?? false;
@@ -67,7 +68,7 @@ namespace RevitMCPCommandSet.Services.Framing
                     JObject result;
                     try
                     {
-                        result = JObject.FromObject(Process(doc, members[index], requests, detachTop, detachBase, true));
+                        result = JObject.FromObject(Process(doc, units, members[index], requests, detachTop, detachBase, true));
                         result.AddFirst(new JProperty("success", true));
                     }
                     catch (Exception ex)
@@ -81,7 +82,7 @@ namespace RevitMCPCommandSet.Services.Framing
             else
             {
                 results = DocumentationUtils.RunBatch(doc, "MCP: Attach Columns", new JArray(Enumerable.Range(0, members.Count)),
-                    token => Process(doc, members[token.Value<int>()], requests, detachTop, detachBase, false));
+                    token => Process(doc, units, members[token.Value<int>()], requests, detachTop, detachBase, false));
             }
 
             var summary = new JObject
@@ -92,10 +93,12 @@ namespace RevitMCPCommandSet.Services.Framing
                 ["failed"] = results.Count(r => !r.Value<bool>("success")),
                 ["results"] = new JArray(results)
             };
+            if (units.IsImperial)
+                summary["units"] = "ft";
             return Ok($"{(dryRun ? "Would process" : "Processed")} {summary["succeeded"]} of {members.Count} columns.", summary);
         }
 
-        private static EndRequest ReadRequest(Document doc, JToken token, string key, int baseOrTop)
+        private static EndRequest ReadRequest(Document doc, WireUnits units, JToken token, string key, int baseOrTop)
         {
             if (!(token is JObject spec))
                 return null;
@@ -151,12 +154,12 @@ namespace RevitMCPCommandSet.Services.Framing
                 default: throw new ArgumentException($"{key}.cutStyle must be cutColumn, cutTarget or none.");
             }
 
-            request.Offset = DocumentationUtils.MmToFeet(spec.Value<double?>("offsetMm") ?? 0);
-            request.Range = DocumentationUtils.MmToFeet(spec.Value<double?>("searchRangeMm") ?? 5000);
+            request.Offset = units.ToInternal(spec.Value<double?>("offsetMm") ?? 0);
+            request.Range = units.ToInternal(spec.Value<double?>("searchRangeMm") ?? 5000);
             return request;
         }
 
-        private static object Process(Document doc, FamilyInstance column, List<EndRequest> requests, bool detachTop, bool detachBase, bool dryRun)
+        private static object Process(Document doc, WireUnits units, FamilyInstance column, List<EndRequest> requests, bool detachTop, bool detachBase, bool dryRun)
         {
             if (!ColumnAttachment.IsValidColumn(column))
                 throw new ArgumentException("Column does not support attachments (in-place family?).");
@@ -173,7 +176,7 @@ namespace RevitMCPCommandSet.Services.Framing
             foreach (var request in requests)
             {
                 var label = request.BaseOrTop == Top ? "top" : "base";
-                var target = FindTarget(doc, column, request, out var note);
+                var target = FindTarget(doc, units, column, request, out var note);
                 if (target == null)
                 {
                     result[label] = new JObject { ["action"] = "none", ["reason"] = note };
@@ -214,6 +217,9 @@ namespace RevitMCPCommandSet.Services.Framing
                 result[label] = entry;
             }
 
+            if (units.IsImperial)
+                result["units"] = "ft";
+
             return result;
         }
 
@@ -240,7 +246,7 @@ namespace RevitMCPCommandSet.Services.Framing
 
         // ---------------------------------------------------------------- target search
 
-        private static Element FindTarget(Document doc, FamilyInstance column, EndRequest request, out string note)
+        private static Element FindTarget(Document doc, WireUnits units, FamilyInstance column, EndRequest request, out string note)
         {
             note = null;
             if (!request.Auto && request.TargetIds.Count == 1)
@@ -290,15 +296,17 @@ namespace RevitMCPCommandSet.Services.Framing
             if (best == null)
             {
                 note = request.Auto
-                    ? $"no {string.Join("/", request.Categories.Select(CategoryLabel))} found {(isTop ? "above" : "below")} the column within {request.Range * DocumentationUtils.MmPerFoot:0} mm"
+                    ? $"no {string.Join("/", request.Categories.Select(CategoryLabel))} found {(isTop ? "above" : "below")} the column within {WireDistance(units, request.Range):0} {units.WireUnit}"
                     : $"none of the given targets is {(isTop ? "above" : "below")} the column";
                 return null;
             }
 
             if (candidates.Count > 1)
-                note = $"{candidates.Count} candidates; nearest is {Math.Round(bestDistance * DocumentationUtils.MmPerFoot)} mm from the column {(isTop ? "top" : "base")}";
+                note = $"{candidates.Count} candidates; nearest is {Math.Round(WireDistance(units, bestDistance))} {units.WireUnit} from the column {(isTop ? "top" : "base")}";
             return best;
         }
+
+        private static double WireDistance(WireUnits units, double feet) => units.IsImperial ? feet : feet * DocumentationUtils.MmPerFoot;
 
         private static string CategoryLabel(BuiltInCategory category)
         {

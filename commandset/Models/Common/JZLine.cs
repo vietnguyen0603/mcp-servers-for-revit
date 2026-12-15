@@ -115,4 +115,14 @@ public class JZLine
 
         return Line.CreateBound(JZPoint.ToXYZ(jzLine.P0), JZPoint.ToXYZ(jzLine.P1));
     }
+
+    /// <summary>
+    ///     Converts to a Revit Line using wire-unit-aware conversion
+    /// </summary>
+    public static Line ToLine(JZLine jzLine, Utils.WireUnits wu)
+    {
+        if (jzLine.P0 == null || jzLine.P1 == null) return null;
+
+        return Line.CreateBound(JZPoint.ToXYZ(jzLine.P0, wu), JZPoint.ToXYZ(jzLine.P1, wu));
+    }
 }

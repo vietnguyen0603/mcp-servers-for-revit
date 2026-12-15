@@ -51,6 +51,7 @@ namespace RevitMCPCommandSet.Services.Modify
         private class Context
         {
             public Document Doc;
+            public WireUnits Units;
             public List<Level> Levels;
             public Level SourceLevel;
             public int SourceIndex;
@@ -59,11 +60,12 @@ namespace RevitMCPCommandSet.Services.Modify
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var doc = uiDoc.Document;
+            var units = WireUnits.Resolve(doc);
             var levels = ModelSelectionUtils.SortedLevels(doc);
             if (levels.Count < 2)
                 return Fail("The project needs at least two levels.");
 
-            var ctx = new Context { Doc = doc, Levels = levels };
+            var ctx = new Context { Doc = doc, Units = units, Levels = levels };
             ctx.SourceLevel = ModelSelectionUtils.ResolveLevel(levels, parameters["sourceLevel"], "sourceLevel");
             ctx.SourceIndex = levels.FindIndex(l => l.Id == ctx.SourceLevel.Id);
 
@@ -143,13 +145,14 @@ namespace RevitMCPCommandSet.Services.Modify
                 {
                     ["id"] = ctx.SourceLevel.Id.GetValue(),
                     ["name"] = ctx.SourceLevel.Name,
-                    ["elevation"] = DocumentationUtils.FeetToMm(ctx.SourceLevel.Elevation)
+                    ["elevation"] = units.FromInternal(ctx.SourceLevel.Elevation)
                 },
                 ["selected"] = ModelSelectionUtils.CountBy(selected, ModelSelectionUtils.CategoryKey),
                 ["succeeded"] = succeeded,
                 ["failed"] = results.Count - succeeded,
                 ["results"] = new JArray(results)
             };
+            if (units.IsImperial) response["units"] = units.WireUnit;
             if (warnings.Count > 0) response["warnings"] = new JArray(warnings.Take(MaxWarnings));
 
             return Ok($"Copied {copiedTotal} element(s) from '{ctx.SourceLevel.Name}' to {succeeded} of {results.Count} level(s).", response);
@@ -353,8 +356,9 @@ namespace RevitMCPCommandSet.Services.Modify
             var result = new JObject
             {
                 ["level"] = target.Name,
-                ["elevation"] = DocumentationUtils.FeetToMm(target.Elevation)
+                ["elevation"] = ctx.Units.FromInternal(target.Elevation)
             };
+            if (ctx.Units.IsImperial) result["units"] = ctx.Units.WireUnit;
 
             var toCopy = new List<Source>();
             var skipped = 0;

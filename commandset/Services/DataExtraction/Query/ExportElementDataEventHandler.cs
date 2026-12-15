@@ -55,6 +55,8 @@ namespace RevitMCPCommandSet.Services.DataExtraction.Query
             else File.WriteAllText(path, Csv(records, columns, parameters.Value<string>("delimiter") ?? ";"), new UTF8Encoding(true));
             var inlineMax = Math.Max(0, parameters.Value<int?>("inlineMax") ?? 50);
             var response = new JObject { ["success"] = true, ["path"] = path, ["bytes"] = new FileInfo(path).Length, ["total"] = records.Count, ["columns"] = new JArray(columns), ["inline"] = new JArray(records.Take(inlineMax)) };
+            var wireUnits = WireUnits.Resolve(active);
+            if (wireUnits.IsImperial) response["units"] = wireUnits.WireUnit;
             return Ok($"Exported {records.Count} element(s).", response);
         }
 
