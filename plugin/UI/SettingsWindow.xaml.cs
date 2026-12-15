@@ -17,11 +17,13 @@ namespace revit_mcp_plugin.UI
             InitializeComponent();
 
             SocketService.Instance.StatusChanged += SocketService_StatusChanged;
+            UpdateService.Instance.Changed += UpdateService_Changed;
             Closed += SettingsWindow_Closed;
 
             try
             {
                 RenderStatus(SocketService.Instance.Status);
+                RenderUpdateBadge();
 
                 // Initialize pages
                 commandSetPage = new CommandSetSettingsPage(revitYear);
@@ -34,6 +36,7 @@ namespace revit_mcp_plugin.UI
             catch
             {
                 SocketService.Instance.StatusChanged -= SocketService_StatusChanged;
+                UpdateService.Instance.Changed -= UpdateService_Changed;
                 Closed -= SettingsWindow_Closed;
                 throw;
             }
@@ -99,6 +102,24 @@ namespace revit_mcp_plugin.UI
         private void SettingsWindow_Closed(object sender, System.EventArgs e)
         {
             SocketService.Instance.StatusChanged -= SocketService_StatusChanged;
+            UpdateService.Instance.Changed -= UpdateService_Changed;
+        }
+
+        private void UpdateService_Changed(object sender, System.EventArgs e)
+        {
+            if (Dispatcher.CheckAccess()) RenderUpdateBadge(); else Dispatcher.BeginInvoke(new System.Action(RenderUpdateBadge));
+        }
+
+        private void RenderUpdateBadge()
+        {
+            var snapshot = UpdateService.Instance.Snapshot;
+            UpdateBadge.Visibility = snapshot.Server.Status == UpdateStatus.Available || snapshot.Plugin.Status == UpdateStatus.Available || snapshot.CommandSet.Status == UpdateStatus.Available ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void CheckUpdates_Click(object sender, RoutedEventArgs e)
+        {
+            var window = new UpdatesWindow { Owner = this };
+            window.ShowDialog();
         }
 
         private void NavListBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

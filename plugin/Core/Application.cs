@@ -40,6 +40,7 @@ namespace revit_mcp_plugin.Core
             // Answer transaction warnings / errors raised by MCP commands instead of
             // letting a modal failure dialog block Revit (active only while a command runs).
             FailureGuard.Register(application.ControlledApplication, new Utils.Logger());
+            try { UpdateService.Instance.Start(application.ControlledApplication.VersionNumber); } catch { }
 
             return Result.Succeeded;
         }
@@ -67,6 +68,7 @@ namespace revit_mcp_plugin.Core
             catch { }
 
             FailureGuard.Unregister();
+            try { UpdateService.Instance.SchedulePluginInstallOnShutdown(); } catch { }
 
             return Result.Succeeded;
         }
