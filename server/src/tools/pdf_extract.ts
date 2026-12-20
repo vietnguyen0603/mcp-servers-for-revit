@@ -4,6 +4,9 @@ import path from "path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { errorResult } from "../utils/imageToolSchemas.js";
 import { countsOf, runExtract, type ExtractRequest } from "../utils/pdf/extract.js";
+import { requestToMm, resultToUnits, type PdfUnits } from "../utils/pdf/units.js";
+import { withRevitConnection } from "../utils/ConnectionManager.js";
+import { getWireUnits } from "../utils/wireUnits.js";
 
 const xy = z.object({ x: z.number().finite(), y: z.number().finite() }).strict();
 const regexSchema = z.string().min(1).max(300);
@@ -37,20 +40,24 @@ export const pdfExtractSchema = {
     ])
     .optional()
     .describe(
-      "Page -> model mm (always give model coords in mm; all thresholds and output are mm, NOT the project wire unit). Either two points {pointA:{pdf:{x,y},model:{x,y}}, pointB:...} (PDF points, top-left origin, y down; scale+rotation+offset) or automatic {grids:{x:{...},y:{...}}} which finds the grid bubbles and fits scale+offset (returns residuals). Required for every mode except grids/text."
+      "Page -> model coords in `units` (the document unit: decimal feet on imperial projects, else mm). Either two points {pointA:{pdf:{x,y},model:{x,y}}, pointB:...} (PDF points, top-left origin, y down; scale+rotation+offset) or automatic {grids:{x:{...},y:{...}}} which finds the grid bubbles and fits scale+offset (returns residuals). Required for every mode except grids/text."
     ),
   box: z
     .object({ minX: z.number().finite(), minY: z.number().finite(), maxX: z.number().finite(), maxY: z.number().finite() })
     .strict()
     .refine((b) => b.maxX > b.minX && b.maxY > b.minY, { message: "box needs max > min" })
     .optional()
-    .describe("Model-mm area to extract from (default: extent of the main plan's grid lines + 1 m)"),
+    .describe("Model area to extract from, in `units` (default: extent of the main plan's grid lines + 1 m)"),
   pdfRegion: z
     .object({ x0: z.number().finite(), y0: z.number().finite(), x1: z.number().finite(), y1: z.number().finite() })
     .strict()
     .refine((r) => r.x1 > r.x0 && r.y1 > r.y0, { message: "pdfRegion needs x1 > x0 and y1 > y0" })
     .optional()
     .describe("Only look for grid bubbles inside this page rectangle (PDF points) - use when several plans share a sheet"),
+  units: z
+    .enum(["mm", "ft"])
+    .optional()
+    .describe("Unit of calibration model coords, box and output lengths (default: the open Revit document's unit - ft on imperial projects, else mm; mm when Revit is not reachable). Option thresholds are always mm."),
   extract: z
     .array(z.enum(["grids", "text", "cuts", "beams", "slabOutline", "openings", "rects"]))
     .min(1)
@@ -124,10 +131,21 @@ export const pdfExtractSchema = {
 
 const INLINE_LIMIT = 120_000;
 
+/** Explicit units win; uncalibrated runs return PDF points so need no lookup; otherwise ask Revit (mm when unreachable). */
+async function resolveUnits(args: ExtractRequest & { units?: PdfUnits }): Promise<PdfUnits> {
+  if (args.units) return args.units;
+  if (!args.calibration) return "mm";
+  try {
+    return (await withRevitConnection((client) => getWireUnits(client))).wireUnit;
+  } catch {
+    return "mm";
+  }
+}
+
 export function registerPdfExtractTool(server: McpServer) {
   server.tool(
     "pdf_extract",
-    "Read a vector structural drawing PDF page and return model coordinates in mm (read-only; runs in the MCP server, no Revit call). Output is always mm, not the wire unit: on imperial (feet) projects divide by 304.8 or pass strings like \"300mm\" to create_* tools. " +
+    "Read a vector structural drawing PDF page and return model coordinates in the document unit (decimal ft on imperial projects, else mm; see `units` and result.calibration.units). Read-only; runs in the MCP server. Option thresholds stay mm; fields named *Mm/*M2 keep their unit. " +
       "Calibrate with two points or automatically from grid bubbles ({grids:{x:{A2:0,E2:54400},y:{'5':0,'2':28000}}}), then extract: grids (labelled lines incl. inclined), text, cuts (columns with b/h/rotation/mark and walls as centre lines + thickness from gray section fills), " +
       "beams (labels like L5-18.HB6-2000x450 or schedule names -> start/end between parallel edges), slabOutline (+area), openings (dashed-X rectangles), rects (e.g. barrettes). " +
       "Use outFile for big results. Feed the output to create_grids / create_structural_columns / create_beams / create_slabs.",
@@ -136,7 +154,8 @@ export function registerPdfExtractTool(server: McpServer) {
       try {
         const stat = await fs.stat(args.path).catch(() => null);
         if (!stat?.isFile()) throw new Error(`File not found: ${args.path}`);
-        const result = await runExtract(args as ExtractRequest);
+        const units = await resolveUnits(args as ExtractRequest & { units?: PdfUnits });
+        const result = resultToUnits(await runExtract(requestToMm(args as ExtractRequest, units)), units);
         const counts = countsOf(result);
         if (args.outFile) {
           await fs.mkdir(path.dirname(args.outFile), { recursive: true });

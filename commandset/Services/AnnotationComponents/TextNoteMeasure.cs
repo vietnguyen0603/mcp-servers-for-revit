@@ -90,6 +90,9 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             var paperWidth = note.Width;
             var paperHeight = note.Height;
             var paragraphs = ParagraphCount(note);
+            // Model-space values follow the wire unit; sheets are paper space and stay mm.
+            var units = view is ViewSheet ? null : WireUnits.Resolve(doc);
+            Func<double, double> len = ft => units?.FromInternal(ft) ?? DocumentationUtils.FeetToMm(ft);
 
             int? lineCount = null;
             bool? wrapped = null;
@@ -109,10 +112,11 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 viewScale = factor,
                 textNoteTypeId = note.GetTypeId().GetValue(),
                 paper = new { width = DocumentationUtils.FeetToMm(paperWidth), height = DocumentationUtils.FeetToMm(paperHeight) },
+                modelUnits = units?.WireUnit ?? "mm",
                 model = new
                 {
-                    width = DocumentationUtils.FeetToMm(paperWidth * factor),
-                    height = DocumentationUtils.FeetToMm(paperHeight * factor)
+                    width = len(paperWidth * factor),
+                    height = len(paperHeight * factor)
                 },
                 wrappingActive = note.IsTextWrappingActive,
                 widthSetting = note.IsTextWrappingActive ? DocumentationUtils.FeetToMm(paperWidth) : (double?)null,
@@ -122,8 +126,8 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 lineCount,
                 wrapped,
                 rotationDegrees = Math.Round(RotationDegrees(note, view), 3),
-                bbox = BoundingBox(note, view),
-                box = Box(note, factor)
+                bbox = BoundingBox(note, view, len),
+                box = Box(note, factor, len)
             };
         }
 
@@ -136,7 +140,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             return Math.Abs(angle) < 1e-9 ? 0 : angle;
         }
 
-        private static object BoundingBox(TextNote note, View view)
+        private static object BoundingBox(TextNote note, View view, Func<double, double> len)
         {
             var box = note.get_BoundingBox(view);
             if (box == null)
@@ -160,15 +164,20 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
 
             return new
             {
-                min = DocumentationUtils.PointToMm(min),
-                max = DocumentationUtils.PointToMm(max),
-                width = DocumentationUtils.FeetToMm(width),
-                height = DocumentationUtils.FeetToMm(height)
+                min = Point(min, len),
+                max = Point(max, len),
+                width = len(width),
+                height = len(height)
             };
         }
 
-        /// <summary>Text box corners (model mm) from Coord, the alignments and the base/up directions.</summary>
-        private static object Box(TextNote note, double factor)
+        private static object Point(XYZ p, Func<double, double> len)
+        {
+            return new { x = len(p.X), y = len(p.Y), z = len(p.Z) };
+        }
+
+        /// <summary>Text box corners (model units) from Coord, the alignments and the base/up directions.</summary>
+        private static object Box(TextNote note, double factor, Func<double, double> len)
         {
             var baseDir = note.BaseDirection.Normalize();
             var upDir = note.UpDirection.Normalize();
@@ -208,11 +217,11 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             var bottomRight = bottomLeft + baseDir * width;
             return new
             {
-                topLeft = DocumentationUtils.PointToMm(topLeft),
-                topRight = DocumentationUtils.PointToMm(topRight),
-                bottomRight = DocumentationUtils.PointToMm(bottomRight),
-                bottomLeft = DocumentationUtils.PointToMm(bottomLeft),
-                center = DocumentationUtils.PointToMm((topLeft + bottomRight) / 2)
+                topLeft = Point(topLeft, len),
+                topRight = Point(topRight, len),
+                bottomRight = Point(bottomRight, len),
+                bottomLeft = Point(bottomLeft, len),
+                center = Point((topLeft + bottomRight) / 2, len)
             };
         }
     }

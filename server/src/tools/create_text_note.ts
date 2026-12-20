@@ -80,7 +80,7 @@ export function registerCreateTextNoteTool(server: McpServer) {
             measure: z
               .boolean()
               .optional()
-              .describe("Return the measured extents (paper and model mm, bbox, line count, wrapped) after regenerating"),
+              .describe("Return the measured extents (paper mm; model size/bbox/corners in modelUnits = wire unit, mm on sheets; line count, wrapped) after regenerating"),
             rotationDegrees: z
               .number()
               .finite()
