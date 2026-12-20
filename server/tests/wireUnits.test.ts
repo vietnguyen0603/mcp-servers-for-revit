@@ -20,6 +20,17 @@ describe("getWireUnits", () => {
     expect(client.sendCommand).toHaveBeenCalledWith("get_wire_units", {});
   });
 
+  it("unwraps the add-in's { Success, Message, Response } envelope", async () => {
+    const client = {
+      sendCommand: vi.fn().mockResolvedValue({
+        Success: true,
+        Message: "Wire units resolved.",
+        Response: { wireUnit: "ft", imperial: true, lengthUnitTypeId: "autodesk.unit.unit:feetFractionalInches-1.0.0", documentId: 7 },
+      }),
+    };
+    await expect(getWireUnits(client as any)).resolves.toMatchObject({ wireUnit: "ft", imperial: true });
+  });
+
   it("uses metric units when discovery fails or returns an invalid contract", async () => {
     const missing = { sendCommand: vi.fn().mockRejectedValue(new Error("method not found")) };
     const invalid = { sendCommand: vi.fn().mockResolvedValue({ wireUnit: "yards" }) };

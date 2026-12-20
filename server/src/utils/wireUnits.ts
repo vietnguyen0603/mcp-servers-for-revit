@@ -30,7 +30,10 @@ const unitsByConnection = new WeakMap<WireUnitsClient, { at: number; pending: Pr
 
 function normalizeWireUnits(value: unknown): WireUnits {
   if (!value || typeof value !== "object") return metricWireUnits;
-  const result = value as Partial<WireUnits>;
+  // The add-in replies with a { Success, Message, Response } envelope (either casing).
+  const raw = value as Record<string, unknown>;
+  const body = raw.Response ?? raw.response;
+  const result = (body && typeof body === "object" ? body : value) as Partial<WireUnits>;
   if (result.wireUnit !== "mm" && result.wireUnit !== "ft") return metricWireUnits;
   if (typeof result.imperial !== "boolean" || typeof result.lengthUnitTypeId !== "string") return metricWireUnits;
   if (result.documentId !== null && (typeof result.documentId !== "number" || !Number.isSafeInteger(result.documentId))) {
