@@ -37,7 +37,7 @@ const linePatternSegmentSchema = z
       .min(0)
       .max(1000)
       .optional()
-      .describe("Printed length on paper in mm (required for dash and space; ignored for dot)"),
+      .describe("Segment length (paper mm; required for dash and space; ignored for dot)"),
   })
   .strict();
 
@@ -116,7 +116,7 @@ const fillPatternSchema = z
       .enum(["drafting", "model"])
       .optional()
       .default("drafting")
-      .describe("drafting: sizes are printed paper mm (scale with the view); model: sizes are real mm on the element"),
+      .describe("drafting: sizes are printed paper mm (scale with the view); model: sizes are real mm on the element (always mm, not the wire unit)"),
     hostOrientation: z
       .enum(["toView", "toHost", "asText"])
       .optional()
@@ -192,7 +192,7 @@ export function registerManageGraphicsStandardsTool(server: McpServer) {
   server.tool(
     "manage_graphics_standards",
     "Set up or inspect the project's graphic standards in one undoable call: line patterns (e.g. 'S-HIDDEN' dashed), line styles (Lines subcategories with pen weight, colour, pattern), fill patterns (solid, simple/cross hatch, or custom grids for concrete/earth/thickness-coded hatches, drafting or model) and object styles (category/subcategory projection & cut weights, colour, pattern, material). " +
-      "Sections are applied in order linePatterns, fillPatterns, lineStyles, objectStyles, so a style can use a pattern created in the same call. Lengths are mm: line pattern and drafting fill sizes are printed paper mm, model fill sizes are real mm. " +
+      "Sections are applied in order linePatterns, fillPatterns, lineStyles, objectStyles, so a style can use a pattern created in the same call. Lengths are mm: line pattern and drafting fill sizes are paper mm, model fill sizes are real mm (not the wire unit). " +
       "Each item reports created/updated/skipped/failed plus warnings; failures don't undo the other items. lineWeights (pen width tables) cannot be set through the Revit API - a note is returned. " +
       "list=true returns existing line patterns, line styles, fill patterns and model-category object styles (read-only when nothing else is given); filter with listOptions.",
     {

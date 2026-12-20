@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
+import { getWireUnits } from "../utils/wireUnits.js";
 import { elementIdSchema, parameterValuesSchema } from "../utils/documentationSchemas.js";
 import { dimensionSegmentTextSchema, dimensionTextSchema } from "../utils/dimensionSchemas.js";
 import { leaderAttachmentSchema, textNoteFormatSchema } from "./create_text_note.js";
@@ -380,8 +381,9 @@ function buildDimension(item: DimensionItem, c: DetailConverter, viewId: number,
   const direction = dimensionDirection(item.direction, c);
   if (!direction) return { error: "direction vector must not be zero" };
   const through = c.point(item.through);
-  // 100 mm span only sets the dimension direction; the references define what is measured.
-  const endPoint = { x: through.x + direction.x * 100, y: through.y + direction.y * 100 };
+  // A 100 mm span only sets the dimension direction; the references define what is measured.
+  const span = c.wireUnit === "ft" ? 100 / 304.8 : 100;
+  const endPoint = { x: through.x + direction.x * span, y: through.y + direction.y * span };
   return {
     warnings,
     payload: definedOnly({
@@ -450,10 +452,13 @@ export async function runDrawDetail(client: RevitSender, args: DrawDetailArgs): 
   }
   result.viewId = viewId;
 
+  const { wireUnit } = await getWireUnits(client);
+
   let converter: DetailConverter;
   try {
     converter = createDetailConverter({
       units,
+      wireUnit,
       origin: args.origin,
       pxPerPaperInch: args.pxPerPaperInch,
       scale,

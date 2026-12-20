@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { signedIdSchema } from "../utils/idInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
 
@@ -16,8 +17,7 @@ export function registerAIElementFilterTool(server: McpServer) {
           .string()
           .optional()
           .describe("The Revit element type name used for filtering specific elements by their class or type (e.g., 'Wall', 'Floor', 'Autodesk.Revit.DB.Wall'). Gets or sets the name of the Revit element type to be filtered."),
-        filterFamilySymbolId: z
-          .number()
+        filterFamilySymbolId: signedIdSchema
           .optional()
           .describe("The ElementId of a specific FamilySymbol (type) in Revit used for filtering elements by their type (e.g., '123456', '789012'). Gets or sets the ElementId of the FamilySymbol to be used as a filter criterion. Use '-1' if no specific FamilySymbol filtering is needed."),
         includeTypes: z
@@ -46,7 +46,7 @@ export function registerAIElementFilterTool(server: McpServer) {
             }),
           })
           .optional()
-          .describe("The minimum point coordinates (in mm) for spatial bounding box filtering. When set along with boundingBoxMax, only elements that intersect with this bounding box will be returned. Set to null to disable this filter."),
+          .describe("The minimum point coordinates (wire unit) for spatial bounding box filtering. When set along with boundingBoxMax, only elements that intersect with this bounding box will be returned. Set to null to disable this filter."),
         boundingBoxMax: z
           .object({
             p0: z.object({
@@ -61,13 +61,13 @@ export function registerAIElementFilterTool(server: McpServer) {
             }),
           })
           .optional()
-          .describe("The maximum point coordinates (in mm) for spatial bounding box filtering. When set along with boundingBoxMin, only elements that intersect with this bounding box will be returned. Set to null to disable this filter."),
+          .describe("The maximum point coordinates (wire unit) for spatial bounding box filtering. When set along with boundingBoxMin, only elements that intersect with this bounding box will be returned. Set to null to disable this filter."),
           maxElements: z
           .number()
           .optional()
           .describe("The maximum number of elements to find in a single tool invocation. Default is 50. Values exceeding 50 are not recommended for performance reasons."),
       })
-        .describe("Configuration parameters for the Revit element filter tool. These settings determine which elements will be selected from the Revit project based on various filtering criteria. Multiple filters can be combined to achieve precise element selection. All spatial coordinates should be provided in millimeters."),
+        .describe("Configuration parameters for the Revit element filter tool. These settings determine which elements will be selected from the Revit project based on various filtering criteria. Multiple filters can be combined to achieve precise element selection. Spatial coordinates use the wire unit (mm on metric projects, decimal feet on imperial)."),
     },
     async (args, extra) => {
       const params = args;

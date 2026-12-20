@@ -64,8 +64,7 @@ export const checkModelShape = {
     .min(0)
     .max(5000)
     .optional()
-    .default(300)
-    .describe("unsupported: max gap (mm) between a beam end / column base and its support"),
+    .describe("unsupported: max gap (wire unit) between a beam end / column base and its support"),
   maxItems: z
     .number()
     .int()
@@ -86,9 +85,9 @@ export function registerCheckModelTool(server: McpServer) {
     "check_model",
     "Read-only model QA in one call for structural models. Sections (checks): " +
       "counts - element counts per category x level (and per type with byType); " +
-      "elevations - per category + type + level: count and min/max of bounding-box bottom and top elevations in mm, absolute and relative to the level (verify 'every cap top at level', 'pile tops 3000 under cap top'); " +
+      "elevations - per category + type + level: count and min/max of bounding-box bottom and top elevations in the wire unit, absolute and relative to the level (verify 'every cap top at level', 'pile tops 3000 under cap top'); " +
       "overlaps - same-category overlaps (duplicated or stacked elements, wall corners overlapping, beam inside beam) and cross-category clashes for clashPairs (e.g. StructuralFraming vs Walls), measured as solid intersection volume >= minOverlapVolumeM3 (default 0.01 m3) after a bounding-box sweep, joined pairs skipped by default; each item gives both ids, the volume and the share of the smaller element; " +
-      "unsupported - beams whose ends are not within supportToleranceMm (default 300) of a column, wall, foundation or another beam, and columns with no column, wall, beam, foundation or floor under their base; " +
+      "unsupported - beams whose ends are not within supportToleranceMm (wire unit; default 300 mm when omitted) of a column, wall, foundation or another beam, and columns with no column, wall, beam, foundation or floor under their base; " +
       "levelsWithoutFloor - levels with no floor/slab. " +
       "Filter with categories and levels. Lists are capped at maxItems (totals are always complete); give outFile to write the full JSON on the Revit machine and get only totals back. Can take minutes on large models.",
     checkModelShape,

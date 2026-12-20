@@ -41,8 +41,10 @@ namespace RevitMCPCommandSet.Services.Architecture
                     results.Add(new JObject { ["index"] = index, ["success"] = false, ["message"] = ex.Message });
                 }
             }
-            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} stairs.",
-                DocumentationUtils.Summarize(results));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (ctx.Units.IsImperial)
+                summary["units"] = "ft";
+            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} stairs.", summary);
         }
 
         private static JObject CreateStairs(FoundationModelUtils.Context ctx, JObject item)
@@ -57,33 +59,33 @@ namespace RevitMCPCommandSet.Services.Architecture
                 throw new ArgumentException("baseLevel and topLevel must be different levels (use offsets for partial heights).");
             if (topLevel.Elevation < baseLevel.Elevation)
                 throw new ArgumentException($"topLevel '{topLevel.Name}' is below baseLevel '{baseLevel.Name}'.");
-            var baseOffset = FoundationModelUtils.ToFeet(item.Value<double?>("baseOffset") ?? 0) + baseExtra;
-            var topOffset = FoundationModelUtils.ToFeet(item.Value<double?>("topOffset") ?? 0) + topExtra;
+            var baseOffset = ctx.In(item.Value<double?>("baseOffset") ?? 0) + baseExtra;
+            var topOffset = ctx.In(item.Value<double?>("topOffset") ?? 0) + topExtra;
             var bottom = baseLevel.Elevation + baseOffset;
             var height = topLevel.Elevation + topOffset - bottom;
             if (height < 100 * Tolerance)
-                throw new ArgumentException($"Stair height {FoundationModelUtils.ToMm(height)} mm is too small.");
+                throw new ArgumentException($"Stair height {ctx.Out(height)} {ctx.U} is too small.");
 
-            var start = FoundationModelUtils.ReadXY(item["start"], bottom, "start");
-            var direction = ReadDirection(item);
-            var width = FoundationModelUtils.ToFeet(item.Value<double?>("width") ?? throw new ArgumentException("'width' is required (mm)."));
-            if (width <= 0) throw new ArgumentException("'width' must be positive (mm).");
+            var start = FoundationModelUtils.ReadXY(ctx, item["start"], bottom, "start");
+            var direction = ReadDirection(ctx, item);
+            var width = ctx.In(item.Value<double?>("width") ?? throw new ArgumentException($"'width' is required ({ctx.U})."));
+            if (width <= 0) throw new ArgumentException($"'width' must be positive ({ctx.U}).");
             var flights = item.Value<int?>("flights") ?? 1;
             if (flights != 1 && flights != 2) throw new ArgumentException("'flights' must be 1 or 2.");
-            var gap = FoundationModelUtils.ToFeet(item.Value<double?>("gap") ?? 0);
+            var gap = ctx.In(item.Value<double?>("gap") ?? 0);
             var side = (item.Value<string>("side") ?? "right").Trim().ToLowerInvariant();
             if (side != "left" && side != "right") throw new ArgumentException("'side' must be left or right.");
-            var landingDepthMm = item.Value<double?>("landingDepth");
+            var landingDepth = item.Value<double?>("landingDepth");
 
             var type = ResolveStairsType(doc, item);
             var risers = item.Value<int?>("riserCount") ?? (int)Math.Ceiling(height / type.MaxRiserHeight - 1e-6);
             if (risers < 2) risers = 2;
             var riserHeight = height / risers;
             if (riserHeight > type.MaxRiserHeight + Tolerance / 10)
-                warnings.Add($"Riser height {FoundationModelUtils.ToMm(riserHeight)} mm exceeds the type maximum {FoundationModelUtils.ToMm(type.MaxRiserHeight)} mm.");
-            var tread = item.Value<double?>("treadDepth") is double t ? FoundationModelUtils.ToFeet(t) : type.MinTreadDepth;
+                warnings.Add($"Riser height {ctx.Out(riserHeight)} {ctx.U} exceeds the type maximum {ctx.Out(type.MaxRiserHeight)} {ctx.U}.");
+            var tread = item.Value<double?>("treadDepth") is double t ? ctx.In(t) : type.MinTreadDepth;
             if (tread < type.MinTreadDepth - Tolerance / 10)
-                warnings.Add($"Tread depth {FoundationModelUtils.ToMm(tread)} mm is below the type minimum {FoundationModelUtils.ToMm(type.MinTreadDepth)} mm.");
+                warnings.Add($"Tread depth {ctx.Out(tread)} {ctx.U} is below the type minimum {ctx.Out(type.MinTreadDepth)} {ctx.U}.");
             if (flights == 2 && risers < 4)
                 throw new ArgumentException("A two-flight stair needs at least 4 risers.");
 
@@ -140,10 +142,10 @@ namespace RevitMCPCommandSet.Services.Architecture
                                 landingHeight, riserHeight, warnings, "run 2");
                             runs.Add(run2);
 
-                            if (landingDepthMm.HasValue)
+                            if (landingDepth.HasValue)
                             {
                                 landingIds.Add(CreateLanding(doc, stairsId, end1, direction, lateral, width, gap,
-                                    FoundationModelUtils.ToFeet(landingDepthMm.Value), bottom, landingHeight));
+                                    ctx.In(landingDepth.Value), bottom, landingHeight));
                             }
                             else if (StairsLanding.CanCreateAutomaticLanding(doc, run1.Id, run2.Id))
                             {
@@ -184,11 +186,11 @@ namespace RevitMCPCommandSet.Services.Architecture
                 ["typeName"] = doc.GetElement(created.GetTypeId())?.Name,
                 ["baseLevelName"] = baseLevel.Name,
                 ["topLevelName"] = topLevel.Name,
-                ["heightMm"] = FoundationModelUtils.ToMm(created.Height),
+                [ctx.Key("heightMm")] = ctx.Out(created.Height),
                 ["riserCount"] = created.ActualRisersNumber,
                 ["desiredRiserCount"] = created.DesiredRisersNumber,
-                ["actualRiserHeightMm"] = FoundationModelUtils.ToMm(created.ActualRiserHeight),
-                ["treadDepthMm"] = FoundationModelUtils.ToMm(created.ActualTreadDepth),
+                [ctx.Key("actualRiserHeightMm")] = ctx.Out(created.ActualRiserHeight),
+                [ctx.Key("treadDepthMm")] = ctx.Out(created.ActualTreadDepth),
                 ["treadCount"] = created.ActualTreadsNumber,
                 ["runIds"] = new JArray(created.GetStairsRuns().Select(id => id.GetValue())),
                 ["runRisers"] = new JArray(created.GetStairsRuns()
@@ -199,15 +201,16 @@ namespace RevitMCPCommandSet.Services.Architecture
             };
             if (created.ActualRisersNumber != risers)
                 warnings.Add($"Stairs have {created.ActualRisersNumber} risers, {risers} requested.");
+            if (ctx.Units.IsImperial) result["units"] = "ft";
             FoundationModelUtils.AddWarnings(result, warnings);
             return result;
         }
 
-        private static XYZ ReadDirection(JObject item)
+        private static XYZ ReadDirection(FoundationModelUtils.Context ctx, JObject item)
         {
             if (item["direction"] is JObject d && d.HasValues)
             {
-                var v = FoundationModelUtils.ReadXY(d, 0, "direction");
+                var v = FoundationModelUtils.ReadXY(ctx, d, 0, "direction");
                 if (v.GetLength() < 1e-9) throw new ArgumentException("'direction' must be a non-zero vector.");
                 return v.Normalize();
             }

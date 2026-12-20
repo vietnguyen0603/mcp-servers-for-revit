@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wireLengthSchema } from "../utils/lengthInput.js";
 
 /**
  * manage_view_templates: list / create / modify / apply view templates (and
@@ -88,10 +89,10 @@ const levelRef = z
 
 const viewRangeSchema = z
   .object({
-    topMm: z.number().finite().optional().describe("Top offset (mm) from its level"),
-    cutPlaneMm: z.number().finite().optional().describe("Cut plane offset (mm) from the view level"),
-    bottomMm: z.number().finite().optional().describe("Bottom offset (mm) from its level"),
-    viewDepthMm: z.number().finite().optional().describe("View depth offset (mm) from its level"),
+    topMm: wireLengthSchema.optional().describe("Top offset from its level (wire unit; the Mm name is historical)"),
+    cutPlaneMm: wireLengthSchema.optional().describe("Cut plane offset from the view level (wire unit)"),
+    bottomMm: wireLengthSchema.optional().describe("Bottom offset from its level (wire unit)"),
+    viewDepthMm: wireLengthSchema.optional().describe("View depth offset from its level (wire unit)"),
     topLevelId: levelRef.optional(),
     bottomLevelId: levelRef.optional(),
     viewDepthLevelId: levelRef.optional(),
@@ -289,7 +290,7 @@ Actions:
 - create: from a temporary view of viewType, from an existing view (fromViewId) or by duplicating a template (fromTemplate).
 - modify: templateId/templateName, or viewIds to modify ordinary views. Category/filter overrides merge with existing ones unless reset:true.
 - apply: assign the template to views, or copy its properties once (applyPropertiesOnly).
-Patterns are names, colors [r,g,b], lengths mm. Category and subcategory names ignore case, extra spaces and surrounding <> ('Structural Framing/Hidden Lines' finds '<Hidden Lines>'). Unknown category/pattern/parameter names are reported as warnings with suggestions; the rest of the action still applies.
+Patterns are names, colors [r,g,b]. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). Category and subcategory names ignore case, extra spaces and surrounding <> ('Structural Framing/Hidden Lines' finds '<Hidden Lines>'). Unknown category/pattern/parameter names are reported as warnings with suggestions; the rest of the action still applies.
 Revit stores every plan template (floor and structural plan) with viewType FloorPlan; templateKind (e.g. 'Plan (Structural discipline)') tells them apart by discipline. After create/modify a warning flags Floors/Structural Foundations overrides (transparency >= 50, or hidden surface pattern + transparency) that make beams under slabs look solid instead of dashed; fix with {category:'Floors', reset:true, transparency:0}.
 Names cannot contain \\ : { } [ ] | ; < > ? \` ~.`,
     {

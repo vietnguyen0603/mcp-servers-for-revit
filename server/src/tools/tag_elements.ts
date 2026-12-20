@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, point2Schema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wireLengthSchema, wirePositiveLengthSchema } from "../utils/lengthInput.js";
 
 export const tagElementsShape = {
   viewId: elementIdSchema.optional().describe("View to tag in (default active view)"),
@@ -34,7 +35,7 @@ export const tagElementsShape = {
     .min(0)
     .max(100)
     .optional()
-    .describe("Gap between element and tag for placement, in printed mm (multiplied by the view scale; default 2)"),
+    .describe("Gap between element and tag for placement, in paper mm (multiplied by the view scale; default 2)"),
   leader: z
     .enum(["auto", "none", "always"])
     .optional()
@@ -46,7 +47,7 @@ export const tagElementsShape = {
     .positive()
     .max(200)
     .optional()
-    .describe("leader:'auto' threshold in printed mm (default 5)"),
+    .describe("leader:'auto' threshold in paper mm (default 5)"),
   orientation: z
     .enum(["Horizontal", "Vertical", "Model"])
     .optional()
@@ -54,15 +55,11 @@ export const tagElementsShape = {
     .describe(
       "Horizontal (default), Vertical, or Model: the tag is rotated to run along a linear element (beam, wall), kept readable (never upside down); point elements follow their hand orientation. Model needs Revit 2022+; older versions fall back to Horizontal or Vertical, whichever is closer"
     ),
-  offset: point2Schema.optional().describe("Tag head offset from the element anchor, in model mm"),
-  offsetAlongNormalMm: z
-    .number()
-    .finite()
-    .min(-100000)
-    .max(100000)
+  offset: point2Schema.optional().describe("Tag head offset from the element anchor (wire unit)"),
+  offsetAlongNormalMm: wireLengthSchema
     .optional()
     .describe(
-      "Linear elements only: move the tag head this many model mm perpendicular to the element in the view, e.g. 400 puts beam tags beside the beam instead of on it (also on inclined beams). Positive = the side the text top faces (above a horizontal beam, left of a vertical one); added to offset"
+      "Linear elements only: move the tag head this far (wire unit; the Mm name is historical) perpendicular to the element in the view, e.g. 400 mm puts beam tags beside the beam instead of on it (also on inclined beams). Positive = the side the text top faces (above a horizontal beam, left of a vertical one); added to offset"
     ),
   avoidOverlaps: z
     .boolean()
@@ -84,13 +81,10 @@ export const tagElementsShape = {
     .positive()
     .max(200)
     .optional()
-    .describe("Largest distance a tag may be moved by avoidOverlaps, printed mm (default 12) - keeps shifted tags next to the element they label"),
-  shiftStepMm: z
-    .number()
-    .positive()
-    .max(100000)
+    .describe("Largest distance a tag may be moved by avoidOverlaps, paper mm (default 12) - keeps shifted tags next to the element they label"),
+  shiftStepMm: wirePositiveLengthSchema(100000)
     .optional()
-    .describe("Shift step in model mm for avoidOverlaps (default: the tag's own size in that direction plus 10%)"),
+    .describe("Shift step for avoidOverlaps (wire unit) (default: the tag's own size in that direction plus 10%)"),
   maxTags: z
     .number()
     .int()

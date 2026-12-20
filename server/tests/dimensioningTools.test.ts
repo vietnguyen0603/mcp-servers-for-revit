@@ -38,8 +38,6 @@ describe("dimensioning tools", () => {
     expect(sendCommand).toHaveBeenCalledWith("create_grid_dimensions", {
       chain: true,
       overall: true,
-      offsetMm: 1500,
-      overallOffsetMm: 800,
       sides: ["Start"],
       skipExisting: true,
     });

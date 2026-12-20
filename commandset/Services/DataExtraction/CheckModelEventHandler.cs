@@ -66,6 +66,8 @@ namespace RevitMCPCommandSet.Services.DataExtraction
                 full["levelsWithoutFloor"] = LevelsWithoutFloor(ctx, levels, summary);
 
             summary["elapsedSeconds"] = Math.Round(watch.Elapsed.TotalSeconds, 1);
+            if (ctx.Units.IsImperial)
+                summary["units"] = "ft";
             full["summary"] = summary;
 
             if (!capLists)
@@ -151,15 +153,15 @@ namespace RevitMCPCommandSet.Services.DataExtraction
                         ["category"] = ModelQaUtils.CategoryLabel(bic),
                         ["type"] = group.Key.TypeName,
                         ["level"] = group.Key.LevelName,
-                        ["levelElevationMm"] = level == null ? null : (JToken)ModelQaUtils.ToMm(level.Elevation),
+                        [ctx.Key("levelElevationMm")] = level == null ? null : (JToken)ctx.Out(level.Elevation),
                         ["count"] = group.Count(),
-                        ["bottomMm"] = Range(group.Select(b => b.Min.Z)),
-                        ["topMm"] = Range(group.Select(b => b.Max.Z))
+                        [ctx.Key("bottomMm")] = Range(ctx, group.Select(b => b.Min.Z)),
+                        [ctx.Key("topMm")] = Range(ctx, group.Select(b => b.Max.Z))
                     };
                     if (level != null)
                     {
-                        row["bottomRelMm"] = Range(group.Select(b => b.Min.Z - level.Elevation));
-                        row["topRelMm"] = Range(group.Select(b => b.Max.Z - level.Elevation));
+                        row[ctx.Key("bottomRelMm")] = Range(ctx, group.Select(b => b.Min.Z - level.Elevation));
+                        row[ctx.Key("topRelMm")] = Range(ctx, group.Select(b => b.Max.Z - level.Elevation));
                     }
 
                     rows.Add(row);
@@ -169,15 +171,17 @@ namespace RevitMCPCommandSet.Services.DataExtraction
             summary["elevationRows"] = rows.Count;
             return new JObject
             {
-                ["note"] = "Bounding-box bottom/top elevations in mm; *RelMm are relative to the element's level.",
+                ["note"] = ctx.Units.IsImperial
+                    ? "Bounding-box bottom/top elevations in decimal feet; *Rel are relative to the element's level."
+                    : "Bounding-box bottom/top elevations in mm; *RelMm are relative to the element's level.",
                 ["rows"] = rows
             };
         }
 
-        private static JObject Range(IEnumerable<double> feet)
+        private static JObject Range(ModelQaUtils.Context ctx, IEnumerable<double> feet)
         {
             var list = feet.ToList();
-            return new JObject { ["min"] = ModelQaUtils.ToMm(list.Min()), ["max"] = ModelQaUtils.ToMm(list.Max()) };
+            return new JObject { ["min"] = ctx.Out(list.Min()), ["max"] = ctx.Out(list.Max()) };
         }
 
         // -------------------------------------------------------------- overlaps
@@ -290,7 +294,10 @@ namespace RevitMCPCommandSet.Services.DataExtraction
         private static JObject Unsupported(ModelQaUtils.Context ctx, JObject parameters,
             Func<ModelQaUtils.ElementBox, bool> inScope, JObject summary)
         {
-            var tol = ModelQaUtils.ToFeet(parameters.Value<double?>("supportToleranceMm") ?? 300);
+            // supportToleranceMm is in the wire unit (default 300 mm).
+            var tol = parameters.Value<double?>("supportToleranceMm") is double tolValue
+                ? ctx.Units.ToInternal(tolValue)
+                : ModelQaUtils.ToFeet(300);
             var columns = ctx.Boxes(BuiltInCategory.OST_StructuralColumns);
             var walls = ctx.Boxes(BuiltInCategory.OST_Walls);
             var framing = ctx.Boxes(BuiltInCategory.OST_StructuralFraming);
@@ -320,7 +327,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction
                     endsUnsupported++;
                     var item = beam.Info();
                     item["issue"] = end == 0 ? "beamStartUnsupported" : "beamEndUnsupported";
-                    item["pointMm"] = PointMm(p);
+                    item[ctx.Key("pointMm")] = PointMm(ctx, p);
                     items.Add(item);
                 }
 
@@ -346,7 +353,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction
                 columnsUnsupported++;
                 var item = column.Info();
                 item["issue"] = "columnBaseUnsupported";
-                item["pointMm"] = PointMm(p);
+                item[ctx.Key("pointMm")] = PointMm(ctx, p);
                 items.Add(item);
             }
 
@@ -354,7 +361,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction
             summary["unsupportedColumns"] = columnsUnsupported;
             return new JObject
             {
-                ["toleranceMm"] = ModelQaUtils.ToMm(tol),
+                [ctx.Key("toleranceMm")] = ctx.Out(tol),
                 ["beamsChecked"] = beamsChecked,
                 ["beamsUnsupported"] = beamsUnsupported,
                 ["beamEndsUnsupported"] = endsUnsupported,
@@ -435,11 +442,11 @@ namespace RevitMCPCommandSet.Services.DataExtraction
             }
         }
 
-        private static JObject PointMm(XYZ p) => new JObject
+        private static JObject PointMm(ModelQaUtils.Context ctx, XYZ p) => new JObject
         {
-            ["x"] = ModelQaUtils.ToMm(p.X),
-            ["y"] = ModelQaUtils.ToMm(p.Y),
-            ["z"] = ModelQaUtils.ToMm(p.Z)
+            ["x"] = ctx.Out(p.X),
+            ["y"] = ctx.Out(p.Y),
+            ["z"] = ctx.Out(p.Z)
         };
 
         // ---------------------------------------------------- levelsWithoutFloor
@@ -464,7 +471,7 @@ namespace RevitMCPCommandSet.Services.DataExtraction
                 {
                     ["level"] = level.Name,
                     ["id"] = id,
-                    ["elevationMm"] = ModelQaUtils.ToMm(level.Elevation),
+                    [ctx.Key("elevationMm")] = ctx.Out(level.Elevation),
                     ["foundationSlabs"] = foundationCounts.TryGetValue(id, out var n) ? n : 0
                 });
             }

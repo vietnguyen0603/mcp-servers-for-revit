@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wireLengthSchema } from "../utils/lengthInput.js";
 
 export const BUBBLE_SIDES = [
   "top",
@@ -33,14 +34,14 @@ export const gridExtentsSchema = z
     z.literal("clipToCrop"),
     z
       .object({
-        offsetMm: z.number().finite().min(-100000).max(100000).optional().describe("Model mm inside the crop box (negative = beyond it)"),
+        offsetMm: wireLengthSchema.optional().describe("Inset inside the crop box (wire unit; the Mm name is historical; negative = beyond it)"),
         offsetPaperMm: z
           .number()
           .finite()
           .min(-500)
           .max(500)
           .optional()
-          .describe("Printed mm inside the crop box (scaled by the view scale), e.g. 12 keeps the bubbles inside the crop"),
+          .describe("Paper mm inside the crop box (scaled by the view scale), e.g. 12 keeps the bubbles inside the crop"),
       })
       .strict()
       .refine((o) => (o.offsetMm === undefined) !== (o.offsetPaperMm === undefined), {

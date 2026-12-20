@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { point2Schema } from "../utils/documentationSchemas.js";
+import { wireLengthSchema, wirePoint2LengthSchema, wirePositiveLengthSchema } from "../utils/lengthInput.js";
 import { bulkInputShape } from "../utils/bulkInput.js";
 import { runBulkCommand } from "../utils/bulkCommand.js";
 import { levelRefSchema, markSchema, polygonSchema, segmentSchema, typeIdSchema } from "../utils/foundationSchemas.js";
@@ -11,14 +11,10 @@ const slabTypeCount = (s: { typeId?: number; typeName?: string; thickness?: numb
 export const slabZoneSchema = z
   .object({
     boundary: polygonSchema.describe("Zone outline, strictly inside the slab boundary, not touching openings or other zones"),
-    thickness: z.number().positive().optional().describe("Zone thickness mm (finds/creates 'Slab <t>mm'), e.g. 450 for a PT band in a 250 slab"),
+    thickness: wirePositiveLengthSchema().optional().describe("Zone thickness (wire unit; finds/creates 'Slab <t>mm'), e.g. 450 for a PT band in a 250 slab"),
     typeId: typeIdSchema.optional().describe("Zone floor type id"),
     typeName: z.string().min(1).max(256).optional().describe("Zone floor type name"),
-    offset: z
-      .number()
-      .finite()
-      .optional()
-      .describe("Top of the zone relative to the slab level, mm (default the slab offset; e.g. -50 for a recess)"),
+    offset: wireLengthSchema.optional().describe("Top of the zone relative to the slab level (wire unit; default the slab offset; e.g. -50 for a recess)"),
     mark: markSchema.optional(),
   })
   .strict()
@@ -27,7 +23,7 @@ export const slabZoneSchema = z
 export const dropPanelSchema = z
   .object({
     boundary: polygonSchema.describe("Drop panel outline (inside the slab boundary)"),
-    depth: z.number().positive().describe("Depth below the slab soffit, mm (the drop panel slab thickness)"),
+    depth: wirePositiveLengthSchema().describe("Depth below the slab soffit (wire unit; the drop panel slab thickness)"),
     typeId: typeIdSchema.optional().describe("Floor type id (default: finds/creates 'Slab <depth>mm')"),
     typeName: z.string().min(1).max(256).optional().describe("Floor type name (default: finds/creates 'Slab <depth>mm')"),
     mark: markSchema.optional(),
@@ -40,8 +36,8 @@ export const dropPanelSchema = z
 export const slabItemSchema = z
   .object({
     level: levelRefSchema,
-    offset: z.number().finite().optional().describe("Top of slab relative to the level, mm (e.g. -50, -1100 for step zones)"),
-    boundary: polygonSchema.optional().describe("Outer boundary as a closed polygon of {x,y} mm points"),
+    offset: wireLengthSchema.optional().describe("Top of slab relative to the level (wire unit; e.g. -50, -1100 for step zones)"),
+    boundary: polygonSchema.optional().describe("Outer boundary as a closed polygon of {x,y} points (wire unit)"),
     boundarySegments: z
       .array(segmentSchema)
       .min(2)
@@ -51,11 +47,9 @@ export const slabItemSchema = z
     openings: z.array(polygonSchema).max(500).optional().describe("Openings (shafts, voids) as closed polygons inside the boundary"),
     typeId: typeIdSchema.optional().describe("Floor / foundation slab type id"),
     typeName: z.string().min(1).max(256).optional().describe("Floor / foundation slab type name"),
-    thickness: z
-      .number()
-      .positive()
+    thickness: wirePositiveLengthSchema()
       .optional()
-      .describe("Thickness in mm: finds or creates the type 'Slab <t>mm' ('Foundation Slab <t>mm' when foundation) by duplicating a single-layer type"),
+      .describe("Thickness (wire unit): finds or creates the type 'Slab <t>mm' ('Foundation Slab <t>mm' when foundation) by duplicating a single-layer type"),
     structural: z.boolean().optional().describe("Structural floor (default true)"),
     foundation: z
       .boolean()
@@ -63,9 +57,9 @@ export const slabItemSchema = z
       .describe("Create a structural foundation slab (foundation slab type, category Structural Foundations), e.g. a basement slab or raft"),
     slopeArrow: z
       .object({
-        start: point2Schema.describe("Tail of the arrow (stays at the slab height)"),
-        end: point2Schema.describe("Head of the arrow"),
-        riseMm: z.number().finite().describe("Rise from tail to head in mm (negative slopes down)"),
+        start: wirePoint2LengthSchema.describe("Tail of the arrow (stays at the slab height)"),
+        end: wirePoint2LengthSchema.describe("Head of the arrow"),
+        riseMm: wireLengthSchema.describe("Rise from tail to head (wire unit; the Mm name is historical; negative slopes down)"),
       })
       .strict()
       .optional(),
@@ -96,7 +90,7 @@ export type SlabItem = z.infer<typeof slabItemSchema>;
 export function registerCreateSlabsTool(server: McpServer) {
   server.tool(
     "create_slabs",
-    "Create floors / structural slabs and foundation slabs from polygons, with openings (inner loops), arcs, per-slab level offsets, a slope arrow and a mark. Model lengths use the active wire unit (millimetres for metric projects, feet for imperial projects). " +
+    "Create floors / structural slabs and foundation slabs from polygons, with openings (inner loops), arcs, per-slab level offsets, a slope arrow and a mark. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). " +
       "zones:[{boundary, thickness|typeId|typeName, offset?}] cut each zone out of the slab and create it as its own slab (PT band zones, thickened or recessed areas); invalid zones (outside the boundary or overlapping openings/zones) are skipped with a warning. " +
       "dropPanels:[{boundary, depth}] add slabs of thickness = depth hung under the slab soffit (drop panels / thickenings). " +
       "Type: typeId, typeName, or thickness (finds/creates 'Slab <t>mm'), else the default type. foundation:true makes a structural foundation slab (basement slab, raft). " +

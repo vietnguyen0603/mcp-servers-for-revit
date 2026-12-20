@@ -29,7 +29,6 @@ describe("top plate tools", () => {
     expect(sendCommand.mock.calls[0][0]).toBe("create_offset_levels");
     expect(sendCommand.mock.calls[0][1]).toEqual({
       levels: [{ name: "2ND" }, { levelId: 311, newName: "RF PLATE", offset: -200 }],
-      offset: -304.8,
       suffix: " TOP PLATE",
       ifExists: "skip",
       matchExtents: true,
@@ -53,7 +52,6 @@ describe("top plate tools", () => {
       suffix: " TOP PLATE",
       wallFunction: "interior",
       topOffset: 0,
-      tolerance: 25,
       dryRun: true,
     });
   });

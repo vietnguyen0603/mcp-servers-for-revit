@@ -808,7 +808,8 @@ namespace RevitMCPCommandSet.Services.Views
                     range.SetLevelId(plane, SetViewRangeEventHandler.ResolveLevel(doc, spec[levelKey], levelKey));
                 if (spec.Value<double?>(offsetKey) is double offset)
                 {
-                    range.SetOffset(plane, DocumentationUtils.MmToFeet(offset));
+                    // Offsets follow the wire unit (mm metric, decimal feet imperial), like set_view_range.
+                    range.SetOffset(plane, WireUnits.Resolve(doc).ToInternal(offset));
                     parts.Add($"{offsetKey}={offset}");
                 }
             }

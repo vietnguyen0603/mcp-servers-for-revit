@@ -37,7 +37,7 @@ export function stringifyFields(item: unknown, fields: readonly string[]): unkno
 }
 
 /** Validates every item; throws listing the first invalid ones (indexes into the full list). */
-export function validateItems<T>(items: unknown[], schema: z.ZodType<T>, itemsKey: string): T[] {
+export function validateItems<T>(items: unknown[], schema: z.ZodType<T, z.ZodTypeDef, unknown>, itemsKey: string): T[] {
   const errors: string[] = [];
   const parsed = items.map((item, index) => {
     const result = schema.safeParse(item);
@@ -55,7 +55,7 @@ export function validateItems<T>(items: unknown[], schema: z.ZodType<T>, itemsKe
 }
 
 export interface BulkCommandOptions<T> {
-  itemSchema: z.ZodType<T>;
+  itemSchema: z.ZodType<T, z.ZodTypeDef, unknown>;
   jsonFields?: readonly string[];
   /** Fields that must stay strings when a CSV cell looks numeric. */
   stringFields?: readonly string[];

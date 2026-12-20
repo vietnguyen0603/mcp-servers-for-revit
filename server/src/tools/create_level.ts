@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { wireLengthSchema } from "../utils/lengthInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
 
 export function registerCreateLevelTool(server: McpServer) {
   server.tool(
     "create_level",
-    "Create one or more levels in Revit at specified elevations. Levels define horizontal planes in the building and are used to host floor plans, ceilings, and other level-based elements. All elevation units are in millimeters (mm). Use planViews:'structural' (or 'both') to get structural plans for a structural model. Existing level names are reported, not duplicated; use modify_levels to rename or move levels.",
+    "Create one or more levels in Revit at specified elevations. Levels define horizontal planes in the building and are used to host floor plans, ceilings, and other level-based elements. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). Use planViews:'structural' (or 'both') to get structural plans for a structural model. Existing level names are reported, not duplicated; use modify_levels to rename or move levels.",
     {
       data: z
         .array(
@@ -13,9 +14,7 @@ export function registerCreateLevelTool(server: McpServer) {
             name: z
               .string()
               .describe("Name of the level (e.g., 'Level 2', 'Roof', 'Basement')"),
-            elevation: z
-              .number()
-              .describe("Elevation of the level in millimeters (mm) from project origin"),
+            elevation: wireLengthSchema.describe("Elevation of the level from project origin (wire unit)"),
             description: z
               .string()
               .optional()
@@ -28,22 +27,10 @@ export function registerCreateLevelTool(server: McpServer) {
               .boolean()
               .default(true)
               .describe("Whether this level represents a building story (default: true)"),
-            computationHeight: z
-              .number()
-              .optional()
-              .describe("Optional computation height in mm"),
-            viewPlanOffset: z
-              .number()
-              .optional()
-              .describe("Optional view plan offset in mm"),
-            viewSectionOffset: z
-              .number()
-              .optional()
-              .describe("Optional view section offset in mm"),
-            viewElevationOffset: z
-              .number()
-              .optional()
-              .describe("Optional view elevation offset in mm"),
+            computationHeight: wireLengthSchema.optional().describe("Optional computation height (wire unit)"),
+            viewPlanOffset: wireLengthSchema.optional().describe("Optional view plan offset (wire unit)"),
+            viewSectionOffset: wireLengthSchema.optional().describe("Optional view section offset (wire unit)"),
+            viewElevationOffset: wireLengthSchema.optional().describe("Optional view elevation offset (wire unit)"),
             createFloorPlan: z
               .boolean()
               .default(true)

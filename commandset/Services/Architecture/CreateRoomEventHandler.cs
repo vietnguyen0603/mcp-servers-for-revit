@@ -77,6 +77,8 @@ namespace RevitMCPCommandSet.Services.Architecture
             try
             {
                 var createdRooms = new List<RoomResultInfo>();
+                // Location and offsets follow the project wire unit (mm metric, decimal feet imperial).
+                var units = WireUnits.Resolve(_doc);
 
                 // Get all existing room numbers to avoid duplicates
                 HashSet<string> existingRoomNumbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -119,7 +121,7 @@ namespace RevitMCPCommandSet.Services.Architecture
                         if (level == null && roomInfo.Location != null)
                         {
                             // Find nearest level to the Z coordinate
-                            double zInFeet = roomInfo.Location.Z / 304.8;
+                            double zInFeet = units.ToInternal(roomInfo.Location.Z);
                             level = FindNearestLevel(zInFeet);
                         }
 
@@ -144,9 +146,9 @@ namespace RevitMCPCommandSet.Services.Architecture
 
                         if (roomInfo.Location != null)
                         {
-                            // Convert mm to feet for UV coordinates (2D point in plan)
-                            double xInFeet = roomInfo.Location.X / 304.8;
-                            double yInFeet = roomInfo.Location.Y / 304.8;
+                            // Convert the wire unit to feet for UV coordinates (2D point in plan)
+                            double xInFeet = units.ToInternal(roomInfo.Location.X);
+                            double yInFeet = units.ToInternal(roomInfo.Location.Y);
                             UV locationUV = new UV(xInFeet, yInFeet);
 
                             // Create room at the specified UV location on the level
@@ -211,7 +213,7 @@ namespace RevitMCPCommandSet.Services.Architecture
                             Parameter limitOffsetParam = room.get_Parameter(BuiltInParameter.ROOM_UPPER_OFFSET);
                             if (limitOffsetParam != null && !limitOffsetParam.IsReadOnly)
                             {
-                                limitOffsetParam.Set(roomInfo.LimitOffset / 304.8);
+                                limitOffsetParam.Set(units.ToInternal(roomInfo.LimitOffset));
                             }
                         }
 
@@ -221,7 +223,7 @@ namespace RevitMCPCommandSet.Services.Architecture
                             Parameter baseOffsetParam = room.get_Parameter(BuiltInParameter.ROOM_LOWER_OFFSET);
                             if (baseOffsetParam != null && !baseOffsetParam.IsReadOnly)
                             {
-                                baseOffsetParam.Set(roomInfo.BaseOffset / 304.8);
+                                baseOffsetParam.Set(units.ToInternal(roomInfo.BaseOffset));
                             }
                         }
 
@@ -257,7 +259,8 @@ namespace RevitMCPCommandSet.Services.Architecture
                             RequestedNumber = roomInfo.Number, // Original requested number
                             LevelName = level.Name,
                             Area = room.Area,
-                            Perimeter = room.Perimeter
+                            Perimeter = room.Perimeter,
+                            Units = units.IsImperial ? "ft" : null
                         });
                     }
                 }
@@ -477,5 +480,8 @@ namespace RevitMCPCommandSet.Services.Architecture
         public string LevelName { get; set; }
         public double Area { get; set; }
         public double Perimeter { get; set; }
+        /// <summary>"ft" on imperial documents (inputs were decimal feet); omitted for mm.</summary>
+        [Newtonsoft.Json.JsonProperty("units", NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string Units { get; set; }
     }
 }

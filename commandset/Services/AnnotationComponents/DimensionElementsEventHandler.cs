@@ -34,9 +34,11 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             if (!(view is ViewPlan plan) || view.IsTemplate)
                 throw new ArgumentException("dimension_elements needs a plan view (viewId).");
 
-            var gridDistance = (p.Value<double?>("maxGridDistanceMm") ?? 3000) * Mm;
+            // Model distances follow the wire unit (mm metric, decimal feet imperial; defaults in mm); offsetPaperMm stays paper mm.
+            var units = WireUnits.Resolve(doc);
+            var gridDistance = p.Value<double?>("maxGridDistanceMm") is double gridValue ? units.ToInternal(gridValue) : 3000 * Mm;
             var offset = (p.Value<double?>("offsetPaperMm") ?? 6) * view.Scale * Mm;
-            var wallLengthMin = (p.Value<double?>("minWallLengthMm") ?? 1500) * Mm;
+            var wallLengthMin = p.Value<double?>("minWallLengthMm") is double wallValue ? units.ToInternal(wallValue) : 1500 * Mm;
             var toGrids = p.Value<bool?>("toGrids") ?? true;
             var mergeRuns = p.Value<bool?>("wallRuns") ?? true;
             var side = (p.Value<string>("side") ?? "bottomLeft").ToLowerInvariant();

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { signedIdSchema } from "../utils/idInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
 
@@ -10,10 +11,7 @@ export function registerOperateElementTool(server: McpServer) {
       data: z
         .object({
           elementIds: z
-            .array(z
-              .number()
-              .describe("A valid Revit element ID to operate on")
-            )
+            .array(signedIdSchema.describe("A valid Revit element ID to operate on"))
             .describe("Array of Revit element IDs to perform the specified action on"),
           action: z
             .string()

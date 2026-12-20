@@ -14,7 +14,7 @@ export const ANNOTATION_KINDS = [
 export function registerGetViewAnnotationsTool(server: McpServer) {
   server.tool(
     "get_view_annotations",
-    "Read the view-specific 2D elements of a view or drafting view: detail lines/arcs (geometry, line style), text notes (text, location, type, width), dimensions (value, segments, referenced element ids), filled regions (type, boundary loops) and detail components. Model coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects); drafting-view coordinates stay millimetres, matching create_detail_lines and create_text_note, so results can be fed to modify_annotations. Results are ordered by id and paged with offset/limit.",
+    "Read the view-specific 2D elements of a view or drafting view: detail lines/arcs (geometry, line style), text notes (text, location, type, width), dimensions (value, segments, referenced element ids), filled regions (type, boundary loops) and detail components. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial), matching create_detail_lines and create_text_note, so results can be fed to modify_annotations. Results are ordered by id and paged with offset/limit.",
     {
       viewId: elementIdSchema.optional().describe("View to read (default active view)"),
       kinds: z

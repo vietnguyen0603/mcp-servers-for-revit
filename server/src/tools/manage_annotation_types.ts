@@ -109,7 +109,7 @@ export const annotationSettingsSchema = z
       .positive()
       .max(100)
       .optional()
-      .describe("text/dimension/spotElevation: printed text height in mm (2.5 is readable on a 1:100 or 1:150 sheet; 1.8 is the minimum)"),
+      .describe("text/dimension/spotElevation: text height (paper mm; 2.5 is readable on a 1:100 or 1:150 sheet; 1.8 is the minimum)"),
     bold: z.boolean().optional().describe("text/dimension/spotElevation"),
     italic: z.boolean().optional().describe("text/dimension/spotElevation"),
     underline: z.boolean().optional().describe("text/dimension/spotElevation"),
@@ -118,26 +118,26 @@ export const annotationSettingsSchema = z
     // text
     background: z.enum(["opaque", "transparent"]).optional().describe("text: background"),
     showBorder: z.boolean().optional().describe("text: draw a box around the note"),
-    leaderBorderOffset: mm("text: leader/border offset in mm").optional(),
-    tabSize: mm("text: tab size in mm").optional(),
+    leaderBorderOffset: mm("text: leader/border offset (paper mm)").optional(),
+    tabSize: mm("text: tab size (paper mm)").optional(),
     leaderArrowhead: typeName("text/spotElevation: arrowhead type name, e.g. 'Arrow Filled 15 Degree'").optional(),
     lineWeight: pen("text/dimension/spotElevation(leader)/level/viewport: line weight").optional(),
     // dimension
     textBackground: z.enum(["opaque", "transparent"]).optional().describe("dimension/spotElevation: text background"),
-    textOffset: mm("dimension: gap between the dimension line and its text, mm").optional(),
+    textOffset: mm("dimension: gap between the dimension line and its text (paper mm)").optional(),
     tickMark: typeName("dimension: tick mark arrowhead name, e.g. 'Diagonal 3mm' (create it with kind 'arrowhead')").optional(),
     interiorTickMark: typeName("dimension: interior tick mark arrowhead name").optional(),
     tickLineWeight: pen("dimension/spotElevation: tick mark line weight").optional(),
-    witnessLineExtension: mm("dimension: witness line extension beyond the dimension line, mm").optional(),
-    witnessLineGap: mm("dimension: witness line gap to element, mm").optional(),
-    dimensionLineExtension: mm("dimension: dimension line extension past the witness lines, mm").optional(),
+    witnessLineExtension: mm("dimension: witness line extension beyond the dimension line (paper mm)").optional(),
+    witnessLineGap: mm("dimension: witness line gap to element (paper mm)").optional(),
+    dimensionLineExtension: mm("dimension: dimension line extension past the witness lines (paper mm)").optional(),
     centerlineSymbol: typeName("dimension: centerline symbol (annotation family type)").optional(),
     centerlinePattern: pattern("dimension: centerline pattern").optional(),
     units: unitsSchema.optional().describe("dimension/spotElevation: units format, e.g. {unit:'mm', accuracy:1} or {unit:'m', accuracy:0.001, plusPrefix:true}"),
     // spot elevation
     symbol: typeName("spotElevation: spot elevation symbol; level: level head, e.g. 'M_Level Head - Circle'").optional(),
-    textOffsetFromLeader: mm("spotElevation: text offset from leader, mm").optional(),
-    textOffsetFromSymbol: mm("spotElevation: text offset from symbol, mm").optional(),
+    textOffsetFromLeader: mm("spotElevation: text offset from leader (paper mm)").optional(),
+    textOffsetFromSymbol: mm("spotElevation: text offset from symbol (paper mm)").optional(),
     indicator: z.string().max(64).optional().describe("spotElevation: elevation indicator text, e.g. 'EL' (for a '+' sign on positive values use units.plusPrefix)"),
     indicatorPosition: z.enum(["prefix", "suffix"]).optional().describe("spotElevation: indicator before or after the value"),
     // grid
@@ -152,7 +152,7 @@ export const annotationSettingsSchema = z
     endSegmentWeight: pen("grid: end segment weight (whole line when centerSegment is continuous)").optional(),
     endSegmentColor: color.optional().describe("grid: end segment colour"),
     endSegmentPattern: pattern("grid: end segment pattern").optional(),
-    endSegmentLength: mm("grid: end segment length in mm (paper)").optional(),
+    endSegmentLength: mm("grid: end segment length (paper mm)").optional(),
     bubbleLineWeight: pen("grid: bubble line weight").optional(),
     // level
     symbolEnd1: z.boolean().optional().describe("level: symbol at End 1 by default"),
@@ -173,7 +173,7 @@ export const annotationSettingsSchema = z
       .max(64)
       .optional()
       .describe("arrowhead: 'Diagonal', 'Arrow', 'Filled Arrow', 'Dot', 'Box', 'Heavy end tick mark', 'Datum triangle', 'Loop', 'Elevation Target'"),
-    tickSize: mm("arrowhead: tick size in mm (paper), e.g. 3 for 'Diagonal 3mm'").optional(),
+    tickSize: mm("arrowhead: tick size (paper mm), e.g. 3 for 'Diagonal 3mm'").optional(),
     widthAngle: z.number().min(0).max(180).optional().describe("arrowhead: arrow width angle in degrees (Arrow style)"),
     filled: z.boolean().optional().describe("arrowhead: fill tick"),
     closed: z.boolean().optional().describe("arrowhead: arrow closed"),
@@ -195,7 +195,7 @@ const typeItemSchema = z
       .describe("create: dimension/spot style to pick the default source from (default linear / spotElevation)"),
     ifExists: z.enum(["update", "reuse", "error"]).optional().describe("create: when the name exists - update it (default), reuse unchanged, or fail"),
     rename: z.string().min(1).max(256).optional().describe("update: new name"),
-    settings: annotationSettingsSchema.optional().describe("Friendly settings; each key lists the kinds it applies to. Lengths mm (paper), angles degrees"),
+    settings: annotationSettingsSchema.optional().describe("Friendly settings; each key lists the kinds it applies to. Lengths paper mm, angles degrees"),
     parameters: z
       .record(z.string().min(1).max(256), z.union([z.string().max(1024), z.number().finite(), z.boolean()]))
       .optional()
@@ -235,7 +235,7 @@ export function registerManageAnnotationTypesTool(server: McpServer) {
       "grid types {bubble:'M_Grid Head - Circle', bubbleEnd1:true, bubbleEnd2:false, centerSegment:'continuous', endSegmentWeight:3}; spot elevations {units:{unit:'m', accuracy:0.001, plusPrefix:true}}. " +
       "action 'list' (read-only) returns each type with its current values plus choices (arrowhead, grid head, level head, viewport title, spot symbol and line pattern names) - call it first to get exact names. " +
       "create duplicates sourceName (default the first type of the kind) as name; update edits an existing type; setDefault (or setAsDefault:true) makes it the default for new elements. " +
-      "Text sizes and offsets are printed mm. Each type item applies every writable setting; read-only (e.g. interiorTickMark on some dimension types), missing or rejected settings are skipped and listed under skipped/warnings for that item. An item fails only when nothing could be applied (a newly duplicated type is then not kept) or the type could not be created. One undo step.",
+      "Text sizes and offsets are paper mm. Each type item applies every writable setting; read-only (e.g. interiorTickMark on some dimension types), missing or rejected settings are skipped and listed under skipped/warnings for that item. An item fails only when nothing could be applied (a newly duplicated type is then not kept) or the type could not be created. One undo step.",
     {
       action: z.enum(["list", "create", "update", "setDefault"]).describe("list (read-only), create, update or setDefault"),
       kind: z

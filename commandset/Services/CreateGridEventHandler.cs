@@ -101,7 +101,7 @@ namespace RevitMCPCommandSet.Services
 
                         XYZ endPoint = new XYZ(
                             wu.ToInternal(xPos),
-                            wu.ToInternal(Parameters.YExtentMax),
+                            (Parameters.YExtentMaxProvided ? wu.ToInternal(Parameters.YExtentMax) : DocumentationUtils.MmToFeet(Parameters.YExtentMax)),
                             wu.ToInternal(Parameters.Elevation)
                         );
 
@@ -156,7 +156,7 @@ namespace RevitMCPCommandSet.Services
                         );
 
                         XYZ endPoint = new XYZ(
-                            wu.ToInternal(Parameters.XExtentMax),
+                            (Parameters.XExtentMaxProvided ? wu.ToInternal(Parameters.XExtentMax) : DocumentationUtils.MmToFeet(Parameters.XExtentMax)),
                             wu.ToInternal(yPos),
                             wu.ToInternal(Parameters.Elevation)
                         );

@@ -12,7 +12,7 @@ import { dimensionSegmentsTextSchema, dimensionTextSchema } from "../utils/dimen
 const elementIds = z.array(elementIdSchema).min(1).max(1000).describe("Elements to change");
 
 const curveFields = {
-  start: point3LengthSchema.describe("Start point (mm or unit string per coordinate)"),
+  start: point3LengthSchema.describe("Start point (wire unit; unit strings accepted)"),
   end: point3LengthSchema.describe("End point"),
   mid: point3LengthSchema.optional().describe("A point on the arc between start and end (arcs only)"),
 };
@@ -21,12 +21,12 @@ const curveFields = {
 export const curveTargetSchema = z.object(curveFields).strict();
 
 const operationSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("move"), elementIds, delta: point3LengthSchema.describe("Translation (mm)") }).strict(),
+  z.object({ action: z.literal("move"), elementIds, delta: point3LengthSchema.describe("Translation (wire unit)") }).strict(),
   z
     .object({
       action: z.literal("copy"),
       elementIds,
-      delta: point3LengthSchema.optional().describe("Offset of the copies (mm)"),
+      delta: point3LengthSchema.optional().describe("Offset of the copies (wire unit)"),
       curve: curveTargetSchema
         .optional()
         .describe("Copy one line-based detail item / detail line in place and give the copy this start/end (mid = arc)"),
@@ -45,7 +45,7 @@ const operationSchema = z.discriminatedUnion("action", [
     .object({
       action: z.literal("rotate"),
       elementIds,
-      center: point3LengthSchema.describe("Rotation centre (mm)"),
+      center: point3LengthSchema.describe("Rotation centre (wire unit)"),
       angleDeg: z.number().finite().describe("Counter-clockwise angle in the view plane"),
     })
     .strict(),
@@ -66,7 +66,7 @@ const operationSchema = z.discriminatedUnion("action", [
       end: point3LengthSchema,
     })
     .strict()
-    .describe("Move the endpoints of one straight detail line (mm)"),
+    .describe("Move the endpoints of one straight detail line (wire unit)"),
   z
     .object({
       action: z.literal("setCurve"),
@@ -75,7 +75,7 @@ const operationSchema = z.discriminatedUnion("action", [
     })
     .strict()
     .describe(
-      "Set the location curve of line-based detail items (FamilyInstance LocationCurve) and detail lines/arcs (mm; points are snapped to each element's own sketch plane). Give mid for an arc through start, mid, end"
+      "Set the location curve of line-based detail items (FamilyInstance LocationCurve) and detail lines/arcs (wire unit; points are snapped to each element's own sketch plane). Give mid for an arc through start, mid, end"
     ),
   z
     .object({
@@ -96,7 +96,7 @@ const operationSchema = z.discriminatedUnion("action", [
       leaderRightAttachment: leaderAttachmentSchema.optional(),
     })
     .strict()
-    .describe("Text notes only: add leaders ({end, elbow?, side?, shape?} in mm, same as create_text_note)"),
+    .describe("Text notes only: add leaders ({end, elbow?, side?, shape?} in wire unit, same as create_text_note)"),
   z
     .object({
       action: z.literal("setLeaders"),
@@ -117,13 +117,13 @@ const operationSchema = z.discriminatedUnion("action", [
     })
     .strict()
     .describe(
-      "Set dimension value override/prefix/suffix/above/below, text position (mm) and leader ('text' = all segments, 'segments' = by index)"
+      "Set dimension value override/prefix/suffix/above/below, text position (wire unit) and leader ('text' = all segments, 'segments' = by index)"
     ),
   z
     .object({
       action: z.literal("mirror"),
       elementIds,
-      axis: z.object({ start: point3LengthSchema, end: point3LengthSchema }).strict().describe("Mirror axis in the view plane (mm)"),
+      axis: z.object({ start: point3LengthSchema, end: point3LengthSchema }).strict().describe("Mirror axis in the view plane (wire unit)"),
       copy: z.boolean().optional().default(false).describe("Keep the originals and mirror copies"),
     })
     .strict()
@@ -139,7 +139,7 @@ const operationSchema = z.discriminatedUnion("action", [
 export function registerModifyAnnotationsTool(server: McpServer) {
   server.tool(
     "modify_annotations",
-    "Edit 2D elements in views and drafting views: move, copy (by delta, or one line-based item/detail line to new start/end with curve/copyTo), rotate, delete, setText (text notes), setLineStyle (detail lines), setLine (endpoints of one detail line), setCurve (new start/end/mid of line-based detail items such as arrows or break lines, and of detail lines/arcs), setType (text/dimension/filled region/detail component types), setParameters, setDimensionText (dimension override/prefix/suffix/above/below, text position and leader), addLeaders/setLeaders/removeLeaders (text notes), mirror (about an axis, optionally as copies) and flip (detail components; flipping a break line swaps its masked side). Model coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects); sheet and drafting-view coordinates stay millimetres. Strings may carry units such as 2'-9\", 3/4\", 300mm; use get_view_annotations to find ids and current geometry. All operations are one undo step; each reports its own success.",
+    "Edit 2D elements in views and drafting views: move, copy (by delta, or one line-based item/detail line to new start/end with curve/copyTo), rotate, delete, setText (text notes), setLineStyle (detail lines), setLine (endpoints of one detail line), setCurve (new start/end/mid of line-based detail items such as arrows or break lines, and of detail lines/arcs), setType (text/dimension/filled region/detail component types), setParameters, setDimensionText (dimension override/prefix/suffix/above/below, text position and leader), addLeaders/setLeaders/removeLeaders (text notes), mirror (about an axis, optionally as copies) and flip (detail components; flipping a break line swaps its masked side). Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted); on sheets coordinates are paper mm; use get_view_annotations to find ids and current geometry. All operations are one undo step; each reports its own success.",
     {
       operations: z
         .array(operationSchema)

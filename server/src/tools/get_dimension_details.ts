@@ -5,7 +5,7 @@ import { elementIdSchema, sendDocumentationCommand } from "../utils/documentatio
 export function registerGetDimensionDetailsTool(server: McpServer) {
   server.tool(
     "get_dimension_details",
-    "Read dimensions in a view or by id. Each dimension returns id, ownerViewId, dimensionType name, valueMm, valueFeetInches, and up to 20 references {elementId, mark?}. valueFeetInches is derived from valueMm using 304.8 mm per foot.",
+    "Read dimensions in a view or by id. Each dimension returns id, ownerViewId, dimensionType name, value (key valueMm on metric projects; wire unit), valueFeetInches, and up to 20 references {elementId, mark?}. valueFeetInches is derived from the model value.",
     {
       viewId: elementIdSchema.optional().describe("Restrict to this owner view"),
       dimensionIds: z.array(elementIdSchema).min(1).max(5000).optional().describe("Dimension ids to inspect"),

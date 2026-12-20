@@ -5,14 +5,14 @@ import { elementIdSchema, point3Schema, sendDocumentationCommand } from "../util
 export function registerCreateCalloutTool(server: McpServer) {
   server.tool(
     "create_callout",
-    "Create callout views inside plan, section, elevation or detail views. The callout rectangle is given by two opposite corners in model millimetres lying in the parent view's plane (for plans: model XY). Plans default to the parent's own view type; sections and elevations default to a Detail view type. Per-callout errors are reported without discarding the others, and the batch is one undo step.",
+    "Create callout views inside plan, section, elevation or detail views. The callout rectangle is given by two opposite corners in model space (wire unit) lying in the parent view's plane (for plans: model XY). Plans default to the parent's own view type; sections and elevations default to a Detail view type. Per-callout errors are reported without discarding the others, and the batch is one undo step.",
     {
       callouts: z
         .array(
           z.object({
             parentViewId: elementIdSchema.describe("View to place the callout in"),
-            min: point3Schema.describe("First corner of the callout rectangle (model mm)"),
-            max: point3Schema.describe("Opposite corner of the callout rectangle (model mm)"),
+            min: point3Schema.describe("First corner of the callout rectangle (wire unit)"),
+            max: point3Schema.describe("Opposite corner of the callout rectangle (wire unit)"),
             viewFamilyTypeId: elementIdSchema
               .optional()
               .describe("Callout view type (see list_views includeViewFamilyTypes)"),

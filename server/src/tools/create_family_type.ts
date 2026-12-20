@@ -1,14 +1,16 @@
 import { z } from "zod";
+import { idSchema } from "../utils/idInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { bulkInputShape } from "../utils/bulkInput.js";
 import { runBulkCommand } from "../utils/bulkCommand.js";
+import { wirePositiveLengthSchema } from "../utils/lengthInput.js";
 
 const parameterValue = z.union([z.number(), z.string().max(1024), z.boolean()]);
 
 export const familyTypeItemSchema = z
   .object({
     newName: z.string().min(1).max(256).describe("Name of the type to create (or update if it exists)"),
-    sourceTypeId: z.number().int().positive().optional().describe("Type to duplicate"),
+    sourceTypeId: idSchema.optional().describe("Type to duplicate"),
     familyName: z
       .string()
       .min(1)
@@ -26,13 +28,11 @@ export const familyTypeItemSchema = z
       .record(z.string().min(1).max(256), parameterValue)
       .optional()
       .describe(
-        "Type parameters to set. Numbers on length parameters use the active wire unit (millimetres for metric projects, feet for imperial projects; e.g. {d:1000, bf:1000, tw:20, tf:20} for a welded I, {b:600, h:800} for a concrete beam, {Width:4000, Length:5500, 'Foundation Thickness':1500} for a footing); strings use Revit's display format"
+        "Type parameters to set. Numbers on length parameters use the wire unit (e.g. {d:1000, bf:1000, tw:20, tf:20} for a welded I, {b:600, h:800} for a concrete beam, {Width:4000, Length:5500, 'Foundation Thickness':1500} for a footing); strings use Revit's display format"
       ),
-    thickness: z
-      .number()
-      .positive()
+    thickness: wirePositiveLengthSchema()
       .optional()
-      .describe("Wall/floor/roof/ceiling types: total thickness in the active wire unit (the core layer absorbs the change)"),
+      .describe("Wall/floor/roof/ceiling types: total thickness (wire unit; the core layer absorbs the change)"),
     ifExists: z
       .enum(["update", "reuse", "error"])
       .optional()
@@ -54,7 +54,7 @@ export function registerCreateFamilyTypeTool(server: McpServer) {
   server.tool(
     "create_family_type",
     "Create sized types by duplicating an existing family or system type and setting its type parameters - the step every structural model needs before placing elements: welded/rolled steel sections (WWF: d, bf, tw, tf), concrete columns and beams (b, h), footings/pile caps (Width, Length, Foundation Thickness), piles, and floor/wall/roof thickness. " +
-      "Lengths given as numbers use the active wire unit (millimetres for metric projects, feet for imperial projects). Re-running with the same newName updates the existing type (idempotent). Each item reports typeId, applied parameters and warnings. strict (default true): an item naming a parameter the type does not have fails before anything is created, and the error lists the type's parameters; strict:false creates the type anyway and only warns. Load the family first with load_family. " +
+      "Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). Re-running with the same newName updates the existing type (idempotent). Each item reports typeId, applied parameters and warnings. strict (default true): an item naming a parameter the type does not have fails before anything is created, and the error lists the type's parameters; strict:false creates the type anyway and only warns. Load the family first with load_family. " +
       "For hundreds of types pass a local dataFile (JSON/JSONL/CSV; in CSV put parameters as JSON text, e.g. a column parameters = {\"b\":300,\"h\":600}, or as dotted headers parameters.b, parameters.h). Sent in chunks of 300, one undo step per chunk.",
     {
       types: z.array(familyTypeItemSchema).min(1).max(500).optional().describe("Types to create or update"),

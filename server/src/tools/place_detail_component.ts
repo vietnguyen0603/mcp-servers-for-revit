@@ -17,9 +17,9 @@ const componentSchema = z
     familyTypeId: elementIdSchema.optional().describe("Detail component type id"),
     familyName: z.string().min(1).max(256).optional(),
     typeName: z.string().min(1).max(256).optional(),
-    location: point3LengthSchema.optional().describe("Insertion point for point-based detail items (mm)"),
-    start: point3LengthSchema.optional().describe("Start point for line-based detail items (mm)"),
-    end: point3LengthSchema.optional().describe("End point for line-based detail items (mm)"),
+    location: point3LengthSchema.optional().describe("Insertion point for point-based detail items (wire unit)"),
+    start: point3LengthSchema.optional().describe("Start point for line-based detail items (wire unit)"),
+    end: point3LengthSchema.optional().describe("End point for line-based detail items (wire unit)"),
     rotationDegrees: z.number().finite().optional().describe("Rotation of point-based items about the view normal (degrees; with copyFromElementId it is added to the source rotation)"),
     parameters: parameterValuesSchema.optional().describe("Instance parameter name → value"),
   })
@@ -40,7 +40,7 @@ const componentSchema = z
 export function registerPlaceDetailComponentTool(server: McpServer) {
   server.tool(
     "place_detail_component",
-    "Place detail component families (Detail Items) in a view. Point-based families use location and optional rotation; line-based families use start and end. Model coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects); sheet and drafting-view coordinates stay millimetres. Strings may carry units such as 2'-9\" or 3/4\", projected onto the view plane. copyFromElementId copies an existing detail item (e.g. a hand-placed line-based arrow or break line that Revit will not create via the API) into the view and moves it to start/end or location. Instance parameters may be set per component; numeric values use project display units.",
+    "Place detail component families (Detail Items) in a view. Point-based families use location and optional rotation; line-based families use start and end. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted); on sheets coordinates are paper mm. Points are projected onto the view plane. copyFromElementId copies an existing detail item (e.g. a hand-placed line-based arrow or break line that Revit will not create via the API) into the view and moves it to start/end or location. Instance parameters may be set per component; numeric values use project display units.",
     {
       viewId: elementIdSchema.optional().describe("View (default active view)"),
       components: z.array(componentSchema).min(1).max(500),

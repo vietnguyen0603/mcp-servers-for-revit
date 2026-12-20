@@ -34,7 +34,8 @@ namespace RevitMCPCommandSet.Services.Modify
                     eligible.Add(element);
             }
 
-            var transform = ReadTransform(action, parameters);
+            // Translations and the rotation centre follow the wire unit (mm metric, decimal feet imperial).
+            var transform = ReadTransform(WireUnits.Resolve(doc), action, parameters);
             var dryRun = parameters.Value<bool?>("dryRun") ?? true;
             var samples = new JArray();
             if (dryRun)
@@ -137,16 +138,16 @@ namespace RevitMCPCommandSet.Services.Modify
                 .Select(group => group.First()).OrderBy(element => element.Id.GetValue()).ToList();
         }
 
-        private static TransformPlan ReadTransform(string action, JObject parameters)
+        private static TransformPlan ReadTransform(WireUnits units, string action, JObject parameters)
         {
             var plan = new TransformPlan { TranslateZWithLevel = parameters.Value<bool?>("translateZWithLevel") ?? false };
             if (action == "move" || action == "copy")
             {
-                if (parameters["delta"] is JObject delta) plan.Delta = Vector(delta, "delta");
+                if (parameters["delta"] is JObject delta) plan.Delta = Vector(units, delta, "delta");
                 if (action == "copy" && parameters["steps"] is JArray steps)
                 {
                     if (steps.Count == 0) throw new ArgumentException("'steps' must not be empty.");
-                    plan.Steps = steps.Select((token, index) => Vector(token as JObject, $"steps[{index}]")).ToList();
+                    plan.Steps = steps.Select((token, index) => Vector(units, token as JObject, $"steps[{index}]")).ToList();
                 }
                 if (action == "move" && parameters["delta"] == null) throw new ArgumentException("'delta' is required for move.");
                 if (action == "copy" && plan.Steps == null && parameters["delta"] == null) throw new ArgumentException("Give 'delta' or 'steps' for copy.");
@@ -155,16 +156,16 @@ namespace RevitMCPCommandSet.Services.Modify
             {
                 plan.Angle = (parameters.Value<double?>("angle") ?? throw new ArgumentException("'angle' is required for rotate.")) * Math.PI / 180.0;
                 if (parameters["about"] is JObject about)
-                    plan.About = new XYZ(about.Value<double>("x") * FeetPerMm, about.Value<double>("y") * FeetPerMm, 0);
+                    plan.About = new XYZ(units.ToInternal(about.Value<double>("x")), units.ToInternal(about.Value<double>("y")), 0);
             }
             return plan;
         }
 
-        private static XYZ Vector(JObject value, string field)
+        private static XYZ Vector(WireUnits units, JObject value, string field)
         {
-            if (value == null) throw new ArgumentException($"'{field}' must be an object with x, y, and z in mm.");
-            return new XYZ((value.Value<double?>("x") ?? 0) * FeetPerMm, (value.Value<double?>("y") ?? 0) * FeetPerMm,
-                (value.Value<double?>("z") ?? 0) * FeetPerMm);
+            if (value == null) throw new ArgumentException($"'{field}' must be an object with x, y, and z in {units.WireUnit}.");
+            return new XYZ(units.ToInternal(value.Value<double?>("x") ?? 0), units.ToInternal(value.Value<double?>("y") ?? 0),
+                units.ToInternal(value.Value<double?>("z") ?? 0));
         }
 
         private static List<long> Apply(Document doc, Element element, string action, TransformPlan plan)

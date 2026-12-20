@@ -75,7 +75,8 @@ namespace RevitMCPCommandSet.Services
                 Result = new AIResult<List<object>>
                 {
                     Success = true,
-                    Message = $"Retrieved information for {elementInfoList.Count} elements; details are in the Response property"+ message,
+                    Message = $"Retrieved information for {elementInfoList.Count} elements; details are in the Response property"+ message
+                              + (WireUnits.Resolve(doc).IsImperial ? ". Lengths are decimal feet (areas ft², volumes ft³)" : ""),
                     Response = elementInfoList,
                 };
             }
@@ -118,6 +119,9 @@ namespace RevitMCPCommandSet.Services
         /// <param name="doc">Revit document</param>
         /// <param name="settings">Filter settings</param>
         /// <returns>Elements that satisfy all filter conditions</returns>
+        /// <summary>Internal feet to the wire unit: x304.8 (mm) on metric documents, x1 (decimal feet) on imperial ones.</summary>
+        private static double LengthScale(Document doc) => WireUnits.Resolve(doc).IsImperial ? 1.0 : 304.8;
+
         public static IList<Element> GetFilteredElements(Document doc, FilterSetting settings)
         {
             if (doc == null)
@@ -259,9 +263,9 @@ namespace RevitMCPCommandSet.Services
             // 4. Bounding box filter
             if (settings.BoundingBoxMin != null && settings.BoundingBoxMax != null)
             {
-                // Convert to Revit XYZ coordinates (mm to internal units)
-                XYZ minXYZ = JZPoint.ToXYZ(settings.BoundingBoxMin);
-                XYZ maxXYZ = JZPoint.ToXYZ(settings.BoundingBoxMax);
+                // Convert to Revit XYZ coordinates (wire unit to internal feet)
+                XYZ minXYZ = JZPoint.ToXYZ(settings.BoundingBoxMin, WireUnits.Resolve(doc));
+                XYZ maxXYZ = JZPoint.ToXYZ(settings.BoundingBoxMax, WireUnits.Resolve(doc));
                 // Create the bounding box Outline
                 Outline outline = new Outline(minXYZ, maxXYZ);
                 // Create the intersection filter
@@ -486,7 +490,7 @@ namespace RevitMCPCommandSet.Services
                 if (element is Level level)
                 {
                     // Convert to mm
-                    info.Elevation = level.Elevation * 304.8;
+                    info.Elevation = level.Elevation * LengthScale(doc);
                 }
                 // Grid
                 else if (element is Grid grid)
@@ -498,8 +502,8 @@ namespace RevitMCPCommandSet.Services
                         XYZ end = curve.GetEndPoint(1);
                         // Create the JZLine (in mm)
                         info.GridLine = new JZLine(
-                            start.X * 304.8, start.Y * 304.8, start.Z * 304.8,
-                            end.X * 304.8, end.Y * 304.8, end.Z * 304.8);
+                            start.X * LengthScale(doc), start.Y * LengthScale(doc), start.Z * LengthScale(doc),
+                            end.X * LengthScale(doc), end.Y * LengthScale(doc), end.Z * LengthScale(doc));
                     }
                 }
 
@@ -542,7 +546,7 @@ namespace RevitMCPCommandSet.Services
                 {
                     info.Number = room.Number;
                     // Convert to mm³
-                    info.Volume = room.Volume * Math.Pow(304.8, 3);
+                    info.Volume = room.Volume * Math.Pow(LengthScale(doc), 3);
                 }
                 else if (element is Area area)
                 {
@@ -554,7 +558,7 @@ namespace RevitMCPCommandSet.Services
                 if (areaParam != null && areaParam.HasValue)
                 {
                     // Convert to mm²
-                    info.Area = areaParam.AsDouble() * Math.Pow(304.8, 2);
+                    info.Area = areaParam.AsDouble() * Math.Pow(LengthScale(doc), 2);
                 }
 
                 // Get the perimeter
@@ -562,7 +566,7 @@ namespace RevitMCPCommandSet.Services
                 if (perimeterParam != null && perimeterParam.HasValue)
                 {
                     // Convert to mm
-                    info.Perimeter = perimeterParam.AsDouble() * 304.8;
+                    info.Perimeter = perimeterParam.AsDouble() * LengthScale(doc);
                 }
 
                 // Get the level
@@ -612,7 +616,7 @@ namespace RevitMCPCommandSet.Services
                     {
                         Id = level.Id.GetIntValue(),
                         Name = level.Name,
-                        Height = level.Elevation * 304.8 // Convert to mm
+                        Height = level.Elevation * LengthScale(doc) // Wire unit: mm metric, decimal feet imperial
                     };
                 }
 
@@ -687,9 +691,9 @@ namespace RevitMCPCommandSet.Services
                     XYZ position = textNote.Coord;
                     // Convert to mm
                     info.Position = new JZPoint(
-                        position.X * 304.8,
-                        position.Y * 304.8,
-                        position.Z * 304.8);
+                        position.X * LengthScale(doc),
+                        position.Y * LengthScale(doc),
+                        position.Z * LengthScale(doc));
                 }
                 // Dimensions
                 else if (element is Dimension dimension)
@@ -698,9 +702,9 @@ namespace RevitMCPCommandSet.Services
                     XYZ origin = dimension.Origin;
                     // Convert to mm
                     info.Position = new JZPoint(
-                        origin.X * 304.8,
-                        origin.Y * 304.8,
-                        origin.Z * 304.8);
+                        origin.X * LengthScale(doc),
+                        origin.Y * LengthScale(doc),
+                        origin.Z * LengthScale(doc));
                 }
                 // Other annotation elements
                 else if (element is AnnotationSymbol annotationSymbol)
@@ -710,9 +714,9 @@ namespace RevitMCPCommandSet.Services
                         XYZ position = locationPoint.Point;
                         // Convert to mm
                         info.Position = new JZPoint(
-                            position.X * 304.8,
-                            position.Y * 304.8,
-                            position.Z * 304.8);
+                            position.X * LengthScale(doc),
+                            position.Y * LengthScale(doc),
+                            position.Z * LengthScale(doc));
                     }
                 }
                 return info;
@@ -779,9 +783,9 @@ namespace RevitMCPCommandSet.Services
                         XYZ point = location.Point;
                         // Convert to mm
                         info.Position = new JZPoint(
-                            point.X * 304.8,
-                            point.Y * 304.8,
-                            point.Z * 304.8);
+                            point.X * LengthScale(doc),
+                            point.Y * LengthScale(doc),
+                            point.Z * LengthScale(doc));
                     }
                 }
 
@@ -873,7 +877,7 @@ namespace RevitMCPCommandSet.Services
                 return new ParameterInfo
                 {
                     Name = "Thickness",
-                    Value = $"{thicknessParam.AsDouble() * 304.8}"
+                    Value = $"{thicknessParam.AsDouble() * LengthScale(element.Document)}"
                 };
             }
             return null;
@@ -935,7 +939,7 @@ namespace RevitMCPCommandSet.Services
                     {
                         Id = level.Id.GetIntValue(),
                         Name = level.Name,
-                        Height = level.Elevation * 304.8
+                        Height = level.Elevation * LengthScale(doc)
                     };
                     return levelInfo;
                 }
@@ -963,13 +967,13 @@ namespace RevitMCPCommandSet.Services
                 return new BoundingBoxInfo
                 {
                     Min = new JZPoint(
-                        bbox.Min.X * 304.8,
-                        bbox.Min.Y * 304.8,
-                        bbox.Min.Z * 304.8),
+                        bbox.Min.X * LengthScale(element.Document),
+                        bbox.Min.Y * LengthScale(element.Document),
+                        bbox.Min.Z * LengthScale(element.Document)),
                     Max = new JZPoint(
-                        bbox.Max.X * 304.8,
-                        bbox.Max.Y * 304.8,
-                        bbox.Max.Z * 304.8)
+                        bbox.Max.X * LengthScale(element.Document),
+                        bbox.Max.Y * LengthScale(element.Document),
+                        bbox.Max.Z * LengthScale(element.Document))
                 };
             }
             catch

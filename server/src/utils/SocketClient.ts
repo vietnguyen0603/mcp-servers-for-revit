@@ -1,4 +1,6 @@
 import * as net from "net";
+import { hasWireLengths, resolveWireLengths } from "./lengthInput.js";
+import { getWireUnits } from "./wireUnits.js";
 
 export class RevitClientConnection {
   host: string;
@@ -90,7 +92,19 @@ export class RevitClientConnection {
     }
   }
 
-  public sendCommand(command: string, params: any = {}, timeoutMs = 120000): Promise<any> {
+  /**
+   * Sends a command. Length strings parsed by the wire length schemas (e.g.
+   * 11'-4") are resolved to the active wire unit here, so every tool gets
+   * them right even when it does not go through sendDocumentationCommand.
+   */
+  public async sendCommand(command: string, params: any = {}, timeoutMs = 120000): Promise<any> {
+    const resolved = hasWireLengths(params)
+      ? resolveWireLengths(params, (await getWireUnits(this)).wireUnit)
+      : params;
+    return this.sendRaw(command, resolved, timeoutMs);
+  }
+
+  private sendRaw(command: string, params: any, timeoutMs: number): Promise<any> {
     return new Promise((resolve, reject) => {
       try {
         if (!this.isConnected) {

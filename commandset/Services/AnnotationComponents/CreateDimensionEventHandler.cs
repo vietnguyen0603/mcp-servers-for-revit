@@ -300,15 +300,14 @@ public class CreateDimensionEventHandler : JsonParameterEventHandler
     /// <summary>Default snap radius: 2 mm on paper at the view scale, at least 1 mm.</summary>
     private static double SnapTolerance(View view, JObject item, WireUnits units)
     {
-        var mm = item.Value<double?>("snapToleranceMm");
-        if (mm == null || mm <= 0)
-        {
-            var scale = 1;
-            try { scale = Math.Max(1, view.Scale); } catch (Exception) { /* views without scale */ }
-            mm = Math.Max(1.0, 2.0 * scale);
-        }
+        // snapToleranceMm is in the wire unit; the default is computed in mm.
+        var given = item.Value<double?>("snapToleranceMm");
+        if (given is double value && value > 0)
+            return units.ToInternal(value);
 
-        return units.ToInternal(mm.Value);
+        var scale = 1;
+        try { scale = Math.Max(1, view.Scale); } catch (Exception) { /* views without scale */ }
+        return DocumentationUtils.MmToFeet(Math.Max(1.0, 2.0 * scale));
     }
 
     /// <summary>

@@ -33,6 +33,8 @@ namespace RevitMCPCommandSet.Commands
 
                 if (data == null)
                     throw new ArgumentNullException(nameof(data), "Grid creation data is null");
+                data.XExtentMaxProvided = parameters["xExtentMax"] != null;
+                data.YExtentMaxProvided = parameters["yExtentMax"] != null;
 
                 // Validate before processing
                 if (!data.Validate(out string validationError))

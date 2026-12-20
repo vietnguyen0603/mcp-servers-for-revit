@@ -126,6 +126,21 @@ export function wireLengthText(value: WireLength): string {
   return (value as unknown as { [wireLength]: string })[wireLength];
 }
 
+/** True when a payload contains a unit string still waiting for the wire unit (see resolveWireLengths). */
+export function hasWireLengths(value: unknown): boolean {
+  if (isWireLength(value)) return true;
+  if (Array.isArray(value)) return value.some(hasWireLengths);
+  return Boolean(value && typeof value === "object" && Object.values(value).some(hasWireLengths));
+}
+
+/** Replaces every tagged unit string in a payload by its value in the wire unit; other values are untouched. */
+export function resolveWireLengths(value: unknown, wireUnit: WireUnit): unknown {
+  if (isWireLength(value)) return parseLength(wireLengthText(value), { wireUnit });
+  if (Array.isArray(value)) return value.map((item) => resolveWireLengths(item, wireUnit));
+  if (!value || typeof value !== "object") return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveWireLengths(item, wireUnit)]));
+}
+
 function toWireUnit(mm: number, wireUnit: WireUnit | undefined): number {
   return wireUnit === "ft" ? mm / MM_PER.ft : mm;
 }
@@ -208,6 +223,9 @@ export function wirePositiveLengthSchema(maxMm?: number) {
     message: maxMm === undefined ? "must be a positive length" : `must be a positive length up to ${maxMm} mm`,
   });
 }
+
+/** A wire length that may be zero but not negative. */
+export const wireNonNegativeLengthSchema = wireLengthSchema.refine((v) => v >= 0, { message: "must not be negative" });
 
 export function positiveLengthSchemaFor(wireUnit: WireUnit, max?: number) {
   return lengthSchemaFor(wireUnit).refine((v) => v > 0 && (max === undefined || v <= max), {

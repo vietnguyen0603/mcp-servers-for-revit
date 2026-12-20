@@ -5,7 +5,7 @@ import { sendDocumentationCommand } from "../utils/documentationSchemas.js";
 export function registerListSheetsTool(server: McpServer) {
   server.tool(
     "list_sheets",
-    "List sheets in the current Revit project with number, name, title blocks, viewports (view and box centre in sheet millimetres) and placed schedules, plus every loaded title block type for use with create_sheet. Sorted by sheet number; page with offset/limit (the result reports total and nextOffset).",
+    "List sheets in the current Revit project with number, name, title blocks, viewports (view and box centre in paper mm) and placed schedules, plus every loaded title block type for use with create_sheet. Sorted by sheet number; page with offset/limit (the result reports total and nextOffset).",
     {
       numberContains: z
         .string()

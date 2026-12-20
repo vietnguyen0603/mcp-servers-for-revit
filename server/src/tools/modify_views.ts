@@ -13,5 +13,5 @@ export const modifyViewsSchema = z.object(modifyViewsShape);
 export type ModifyViewsArgs = z.infer<typeof modifyViewsSchema>;
 
 export function registerModifyViewsTool(server: McpServer) {
-  server.tool("modify_views", "Rename views, set view parameters, migrate levels, or audit schedule filters; level elevations and model distances use the active wire unit (millimetres for metric projects, feet for imperial projects). dryRun defaults to true. Level migration can recreate views and optionally delete source views, so review its report before applying.", modifyViewsShape, async (args) => sendDocumentationCommand("modify_views", args, 600000));
+  server.tool("modify_views", "Rename views, set view parameters, migrate levels, or audit schedule filters; level elevations and model distances use the wire unit (mm on metric projects, decimal feet on imperial). dryRun defaults to true. Level migration can recreate views and optionally delete source views, so review its report before applying.", modifyViewsShape, async (args) => sendDocumentationCommand("modify_views", args, 600000));
 }

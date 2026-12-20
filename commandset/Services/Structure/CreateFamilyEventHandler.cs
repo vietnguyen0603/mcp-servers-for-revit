@@ -32,7 +32,9 @@ namespace RevitMCPCommandSet.Services.Structure
             if (doc.IsModifiable)
                 throw new InvalidOperationException("The active document has an open transaction.");
 
-            var spec = FamilySpec.Read(parameters);
+            // Sizes arrive in the project wire unit; the builders work in mm, so imperial input is scaled once here.
+            var units = WireUnits.Resolve(doc);
+            var spec = FamilySpec.Read(units.IsImperial ? LengthInputsToMm(parameters) : parameters);
             var warnings = new List<string>();
 
             var family = FindFamily(doc, spec.Name);
@@ -516,6 +518,48 @@ namespace RevitMCPCommandSet.Services.Structure
         }
 
         // ------------------------------------------------------------------ input
+
+        /// <summary>
+        ///     Copy of the request with every length input (decimal feet on imperial documents) scaled to mm:
+        ///     width/length/diameter/depth, section values, polygon points, and the same fields per type.
+        /// </summary>
+        private static JObject LengthInputsToMm(JObject p)
+        {
+            var copy = (JObject)p.DeepClone();
+
+            void Scale(JObject o, string key)
+            {
+                if (o?[key] is JValue v && (v.Type == JTokenType.Float || v.Type == JTokenType.Integer))
+                    o[key] = v.Value<double>() * 304.8;
+            }
+
+            void ScaleAll(JObject o)
+            {
+                if (o == null) return;
+                foreach (var property in o.Properties().ToList()) Scale(o, property.Name);
+            }
+
+            void ScaleSizes(JObject o)
+            {
+                foreach (var key in new[] { "width", "length", "diameter", "depth" }) Scale(o, key);
+            }
+
+            ScaleSizes(copy);
+            ScaleAll(copy["section"] as JObject);
+            if (copy["points"] is JArray points)
+                foreach (var point in points.OfType<JArray>())
+                    for (var i = 0; i < point.Count; i++)
+                        if (point[i].Type == JTokenType.Float || point[i].Type == JTokenType.Integer)
+                            point[i] = point[i].Value<double>() * 304.8;
+            if (copy["types"] is JArray types)
+                foreach (var type in types.OfType<JObject>())
+                {
+                    ScaleSizes(type);
+                    ScaleAll(type["parameters"] as JObject);
+                }
+
+            return copy;
+        }
 
         private sealed class FamilySpec
         {

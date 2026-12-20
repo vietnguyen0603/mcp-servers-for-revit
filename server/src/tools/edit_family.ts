@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { idSchema } from "../utils/idInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { sendDocumentationCommand } from "../utils/documentationSchemas.js";
 
@@ -8,10 +9,7 @@ const targetSchema = z
       .union([z.string().min(1).max(1024), z.number().int().positive()])
       .optional()
       .describe("Family name or family element id"),
-    instanceElementId: z
-      .number()
-      .int()
-      .positive()
+    instanceElementId: idSchema
       .optional()
       .describe("Element id of an instance whose symbol identifies the family to edit"),
   })

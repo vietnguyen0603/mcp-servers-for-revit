@@ -40,9 +40,9 @@ export const getCadGeometryShape = {
 export function registerGetCadGeometryTool(server: McpServer) {
   server.tool(
     "get_cad_geometry",
-    "Read a CAD import/link's geometry in MODEL coordinates (instance and nested block transforms applied), grouped by layer, in mm rounded to 0.1. " +
+    "Read a CAD import/link's geometry in MODEL coordinates (instance and nested block transforms applied), grouped by layer. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial), rounded. " +
       "Compact arrays: lines [x1,y1,x2,y2], arcs [x1,y1,x2,y2,xm,ym] (start, end, mid point), circles [cx,cy,r], polylines and curves (ellipse/spline, tessellated) [x,y,x,y,...]; hatches/solids are only counted. " +
-      "Filter by layers/excludeLayers (wildcards), region (model mm) and kinds; summary:true returns counts per layer and extents only. Without importId it lists the imports (id, name, linked, owner view, pinned). " +
+      "Filter by layers/excludeLayers (wildcards), region and kinds; summary:true returns counts per layer and extents only. Without importId it lists the imports (id, name, linked, owner view, pinned). " +
       "CAD texts (TEXT/MTEXT) are NOT exposed by the Revit API - use pdf_extract on a PDF of the drawing for labels. Read-only.",
     getCadGeometryShape,
     async (args) => sendDocumentationCommand("get_cad_geometry", args, 180000)

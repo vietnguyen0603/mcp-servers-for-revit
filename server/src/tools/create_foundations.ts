@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { bulkInputShape } from "../utils/bulkInput.js";
 import { runBulkCommand } from "../utils/bulkCommand.js";
 import { levelRefSchema, markSchema, polygonSchema, typeIdSchema } from "../utils/foundationSchemas.js";
-import { point2Schema } from "../utils/documentationSchemas.js";
+import { wireLengthSchema, wirePoint2LengthSchema, wirePositiveLengthSchema } from "../utils/lengthInput.js";
 
 const familyFields = {
   typeId: typeIdSchema.optional().describe("Family type id (see load_family / create_family_type)"),
@@ -15,10 +15,10 @@ const isolatedSchema = z
   .object({
     kind: z.literal("isolated"),
     ...familyFields,
-    x: z.number().finite().describe("X in mm"),
-    y: z.number().finite().describe("Y in mm"),
+    x: wireLengthSchema.describe("X (wire unit)"),
+    y: wireLengthSchema.describe("Y (wire unit)"),
     level: levelRefSchema,
-    topOffset: z.number().finite().optional().describe("Top of footing relative to the level, mm (footing origin is at its top)"),
+    topOffset: wireLengthSchema.optional().describe("Top of footing relative to the level (wire unit; footing origin is at its top)"),
     rotationDeg: z.number().finite().optional().describe("Rotation about the vertical axis, degrees counter-clockwise"),
     mark: markSchema.optional(),
   })
@@ -28,15 +28,15 @@ const pileSchema = z
   .object({
     kind: z.literal("pile"),
     ...familyFields,
-    x: z.number().finite().describe("X in mm"),
-    y: z.number().finite().describe("Y in mm"),
-    topElevation: z.number().finite().optional().describe("Absolute elevation of the pile top, mm"),
+    x: wireLengthSchema.describe("X (wire unit)"),
+    y: wireLengthSchema.describe("Y (wire unit)"),
+    topElevation: wireLengthSchema.optional().describe("Absolute elevation of the pile top (wire unit)"),
     underFoundationId: typeIdSchema.optional().describe("Pile top = underside (bounding box bottom) of this foundation element"),
     underFoundationMark: z
       .union([z.string().min(1).max(256), z.number().finite()])
       .optional()
       .describe("Pile top = underside of the structural foundation with this Mark (may be created earlier in the same call)"),
-    length: z.number().positive().describe("Pile length in mm (spans [top - length, top])"),
+    length: wirePositiveLengthSchema().describe("Pile length (wire unit; spans [top - length, top])"),
     lengthParameter: z
       .string()
       .min(1)
@@ -52,10 +52,10 @@ const pileSchema = z
 const capSlabSchema = z
   .object({
     kind: z.literal("capSlab"),
-    boundary: polygonSchema.describe("Cap outline (rectangular, hexagonal, triangular, ...) as {x,y} mm points"),
+    boundary: polygonSchema.describe("Cap outline (rectangular, hexagonal, triangular, ...) as {x,y} points (wire unit)"),
     level: levelRefSchema,
-    topOffset: z.number().finite().optional().describe("Top of cap relative to the level, mm"),
-    thickness: z.number().positive().optional().describe("Cap thickness mm (finds/creates 'Foundation Slab <t>mm')"),
+    topOffset: wireLengthSchema.optional().describe("Top of cap relative to the level (wire unit)"),
+    thickness: wirePositiveLengthSchema().optional().describe("Cap thickness (wire unit; finds/creates 'Foundation Slab <t>mm')"),
     typeId: typeIdSchema.optional().describe("Foundation slab type id instead of thickness"),
     mark: markSchema.optional(),
   })
@@ -71,13 +71,13 @@ const lineSchema = z
       .max(256)
       .optional()
       .describe("Type of familyName; the copy is switched to it when the seed has another type (default: keep the seed's type)"),
-    start: point2Schema.describe("Start point {x,y} mm"),
-    end: point2Schema.describe("End point {x,y} mm"),
+    start: wirePoint2LengthSchema.describe("Start point {x,y} (wire unit)"),
+    end: wirePoint2LengthSchema.describe("End point {x,y} (wire unit)"),
     level: levelRefSchema,
     seedElementId: typeIdSchema
       .optional()
       .describe("Hand-placed instance to copy (default: an existing instance of the family on the level, same type first)"),
-    offset: z.number().finite().optional().describe("Offset from host (the level), mm; default the seed's offset"),
+    offset: wireLengthSchema.optional().describe("Offset from host (the level) (wire unit; default the seed's offset)"),
     mark: markSchema.optional(),
     comments: z.string().max(1024).optional().describe("Comments parameter"),
   })
@@ -115,7 +115,7 @@ export type FoundationItem = z.infer<typeof foundationItemSchema>;
 export function registerCreateFoundationsTool(server: McpServer) {
   server.tool(
     "create_foundations",
-    "Create structural foundations in bulk (hundreds of piles in one call). Model lengths use the active wire unit (millimetres for metric projects, feet for imperial projects). kind:'isolated' places a footing / pile cap family at x,y on a level (topOffset = top of footing relative to the level, rotationDeg). " +
+    "Create structural foundations in bulk (hundreds of piles in one call). Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). kind:'isolated' places a footing / pile cap family at x,y on a level (topOffset = top of footing relative to the level, rotationDeg). " +
       "kind:'pile' places a pile spanning [top - length, top]; the top is topElevation (absolute), or the underside of a foundation given by underFoundationId or underFoundationMark (caps created earlier in the same call count). Use a Structural Foundations pile family (e.g. 'Pile-Steel Pipe'; length is an instance or type parameter Length/Depth - one type per length). Structural column families are refused under isolated footings because Revit attaches the footing to the column base and drops the cap to the pile bottom. " +
       "kind:'capSlab' makes a polygonal pile cap (hexagonal, triangular, ...) as a foundation slab with thickness or typeId. " +
       "kind:'line' makes line-based foundations (continuous grade beams / strip footings, e.g. family '_TT-Grade Beam') from start to end {x,y} on a level. Revit cannot create these reliably through the API (NewFamilyInstance leaves the geometry at the origin with no host), so each one is a copy of an instance the user placed by hand with Place on Work Plane on that level: seedElementId, else an existing instance of the family on the level (same type first). If there is none the item fails asking for one. Copies go through a floor/structural plan view of the level, then get their curve, type (typeId / typeName), offset (from host), mark and comments. " +

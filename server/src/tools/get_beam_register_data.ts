@@ -11,7 +11,7 @@ import {
 export function registerGetBeamRegisterDataTool(server: McpServer) {
   server.tool(
     "get_beam_register_data",
-    "Return register-ready beam data from the current Revit project: one record per physical beam instance, including mark/type, section size, level, axis/from/to grids, model and clear lengths, start/end coordinates and supports in the active wire unit (millimetres for metric projects, feet for imperial projects). Clear span is the face-to-face distance between support solids and is null when support faces cannot be established.",
+    "Return register-ready beam data from the current Revit project: one record per physical beam instance, including mark/type, section size, level, axis/from/to grids, model and clear lengths, start/end coordinates and supports. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial). Clear span is the face-to-face distance between support solids and is null when support faces cannot be established.",
     {
       ...sharedRegisterInputShape,
       beamTypeAliases: z

@@ -48,6 +48,9 @@ namespace RevitMCPCommandSet.Services.Architecture
             {
                 var createdLevels = new List<LevelResultInfo>();
                 var warnings = new List<string>();
+                // Elevations in and out follow the project wire unit (mm metric, decimal feet imperial).
+                var units = WireUnits.Resolve(_doc);
+                var unitsField = units.IsImperial ? "ft" : null;
 
                 // Get all existing level names to check for duplicates
                 var existingLevels = new FilteredElementCollector(_doc)
@@ -76,14 +79,17 @@ namespace RevitMCPCommandSet.Services.Architecture
 
                                 if (existingLevel != null)
                                 {
-                                    warnings.Add($"Level '{levelInfo.Name}' already exists at elevation {existingLevel.Elevation * 304.8:F0}mm");
+                                    warnings.Add(units.IsImperial
+                                        ? $"Level '{levelInfo.Name}' already exists at elevation {existingLevel.Elevation:0.###} ft"
+                                        : $"Level '{levelInfo.Name}' already exists at elevation {existingLevel.Elevation * 304.8:F0}mm");
 
                                     createdLevels.Add(new LevelResultInfo
                                     {
                                         Id = existingLevel.Id.GetIntValue(),
                                         UniqueId = existingLevel.UniqueId,
                                         Name = existingLevel.Name,
-                                        Elevation = existingLevel.Elevation * 304.8, // Convert to mm
+                                        Elevation = units.IsImperial ? existingLevel.Elevation : existingLevel.Elevation * 304.8,
+                                        Units = unitsField,
                                         AlreadyExisted = true
                                     });
 
@@ -92,8 +98,8 @@ namespace RevitMCPCommandSet.Services.Architecture
                                 }
                             }
 
-                            // Convert elevation from mm to feet
-                            double elevationInFeet = levelInfo.Elevation / 304.8;
+                            // Convert elevation from the wire unit to feet
+                            double elevationInFeet = units.ToInternal(levelInfo.Elevation);
 
                             // Create the level
                             Level newLevel = Level.Create(_doc, elevationInFeet);
@@ -211,6 +217,7 @@ namespace RevitMCPCommandSet.Services.Architecture
                                     UniqueId = newLevel.UniqueId,
                                     Name = newLevel.Name,
                                     Elevation = levelInfo.Elevation,
+                                    Units = unitsField,
                                     FloorPlanViewName = floorPlanViewName,
                                     CeilingPlanViewName = ceilingPlanViewName,
                                     StructuralPlanViewName = structuralPlanViewName,
@@ -302,7 +309,11 @@ namespace RevitMCPCommandSet.Services.Architecture
         public int Id { get; set; }
         public string UniqueId { get; set; }
         public string Name { get; set; }
+        /// <summary>Elevation in the wire unit (mm metric, decimal feet imperial).</summary>
         public double Elevation { get; set; }
+        /// <summary>"ft" on imperial documents; omitted (mm) otherwise.</summary>
+        [Newtonsoft.Json.JsonProperty("units", NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+        public string Units { get; set; }
         public string FloorPlanViewName { get; set; }
         public string CeilingPlanViewName { get; set; }
         public string StructuralPlanViewName { get; set; }

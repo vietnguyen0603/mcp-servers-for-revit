@@ -19,6 +19,8 @@ namespace RevitMCPCommandSet.Services.Structure
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
         {
             var document = uiDoc.Document;
+            // Returned lengths/points follow the wire unit (mm metric, decimal feet imperial); the checks stay in mm.
+            var units = WireUnits.Resolve(document);
             var view = ResolveView(document, parameters["view"] as JObject);
             var rebars = CollectRebar(document, view);
             var hosts = ResolveHosts(document, rebars, parameters["hosts"] as JObject);
@@ -36,7 +38,7 @@ namespace RevitMCPCommandSet.Services.Structure
                 var checkInputs = new List<RebarCheckInput>();
                 foreach (var rebar in hostBars)
                 {
-                    var bar = DescribeBar(document, rebar, parameters["projection"] as JArray, view, out var checkInput, out var length);
+                    var bar = DescribeBar(document, units, rebar, parameters["projection"] as JArray, view, out var checkInput, out var length);
                     bars.Add(bar);
                     checkInputs.Add(checkInput);
                     barCount += checkInput.Quantity;
@@ -49,7 +51,7 @@ namespace RevitMCPCommandSet.Services.Structure
                     ["hostMark"] = Mark(host),
                     ["hostType"] = TypeName(document, host),
                     ["level"] = LevelName(document, host),
-                    ["bbox"] = Bounds(host.get_BoundingBox(view) ?? host.get_BoundingBox(null)),
+                    ["bbox"] = Bounds(units, host.get_BoundingBox(view) ?? host.get_BoundingBox(null)),
                     ["bars"] = bars
                 };
                 if (verify)
@@ -68,9 +70,10 @@ namespace RevitMCPCommandSet.Services.Structure
                 {
                     ["hostCount"] = output.Count,
                     ["barCount"] = barCount,
-                    ["totalLength"] = totalLength
+                    ["totalLength"] = units.IsImperial ? totalLength / DocumentationUtils.MmPerFoot : totalLength
                 }
             };
+            if (units.IsImperial) response["units"] = "ft";
             return Ok($"Read {barCount} rebar bar(s) on {output.Count} host(s).", response);
         }
 
@@ -118,7 +121,7 @@ namespace RevitMCPCommandSet.Services.Structure
             return (long)category;
         }
 
-        private static JObject DescribeBar(Document document, Rebar rebar, JArray projection, View view, out RebarCheckInput checkInput, out double lengthMm)
+        private static JObject DescribeBar(Document document, WireUnits units, Rebar rebar, JArray projection, View view, out RebarCheckInput checkInput, out double lengthMm)
         {
             var type = document.GetElement(rebar.GetTypeId()) as RebarBarType;
             var quantity = rebar.Quantity;
@@ -129,17 +132,17 @@ namespace RevitMCPCommandSet.Services.Structure
             var item = new JObject
             {
                 ["id"] = rebar.Id.GetValue(),
-                ["diameter"] = type?.get_Parameter(BuiltInParameter.REBAR_BAR_DIAMETER)?.AsDouble() / FeetPerMm ?? 0,
+                ["diameter"] = Out(units, type?.get_Parameter(BuiltInParameter.REBAR_BAR_DIAMETER)?.AsDouble() ?? 0),
                 ["shape"] = shape?.Name ?? string.Empty,
                 ["quantity"] = quantity,
-                ["length"] = lengthMm
+                ["length"] = units.IsImperial ? lengthMm * FeetPerMm : lengthMm
             };
             if (projection != null)
             {
                 foreach (var name in projection.Values<string>().Where(name => !string.IsNullOrWhiteSpace(name)))
                 {
                     var parameter = rebar.LookupParameter(name) ?? type?.LookupParameter(name);
-                    if (parameter != null) item[name] = ParameterValue(parameter);
+                    if (parameter != null) item[name] = ParameterValue(units, parameter);
                 }
             }
             return item;
@@ -155,10 +158,12 @@ namespace RevitMCPCommandSet.Services.Structure
         private static string Mark(Element element) => element.get_Parameter(BuiltInParameter.ALL_MODEL_MARK)?.AsString() ?? string.Empty;
         private static string TypeName(Document document, Element element) => document.GetElement(element.GetTypeId())?.Name ?? element.Name;
         private static string LevelName(Document document, Element element) => (document.GetElement(ModelSelectionUtils.GetLevelId(element)) as Level)?.Name ?? string.Empty;
-        private static JToken ParameterValue(Parameter parameter) => parameter.StorageType == StorageType.Double ? parameter.AsDouble() / FeetPerMm :
+        /// <summary>Internal feet to the wire unit: unchanged for imperial, mm (unrounded, as before) for metric.</summary>
+        private static double Out(WireUnits units, double feet) => units.IsImperial ? feet : feet / FeetPerMm;
+        private static JToken ParameterValue(WireUnits units, Parameter parameter) => parameter.StorageType == StorageType.Double ? Out(units, parameter.AsDouble()) :
             parameter.StorageType == StorageType.Integer ? parameter.AsInteger() : parameter.AsString() ?? parameter.AsValueString() ?? string.Empty;
-        private static JObject Bounds(BoundingBoxXYZ box) => box == null ? null : new JObject { ["min"] = Point(box.Min), ["max"] = Point(box.Max) };
-        private static JObject Point(XYZ point) => new JObject { ["x"] = point.X / FeetPerMm, ["y"] = point.Y / FeetPerMm, ["z"] = point.Z / FeetPerMm };
+        private static JObject Bounds(WireUnits units, BoundingBoxXYZ box) => box == null ? null : new JObject { ["min"] = Point(units, box.Min), ["max"] = Point(units, box.Max) };
+        private static JObject Point(WireUnits units, XYZ point) => new JObject { ["x"] = Out(units, point.X), ["y"] = Out(units, point.Y), ["z"] = Out(units, point.Z) };
         private static RebarBounds? ToBounds(BoundingBoxXYZ box) => box == null ? null : new RebarBounds(box.Min.X / FeetPerMm, box.Min.Y / FeetPerMm, box.Min.Z / FeetPerMm, box.Max.X / FeetPerMm, box.Max.Y / FeetPerMm, box.Max.Z / FeetPerMm);
 
         private sealed class ElementIdComparer : IEqualityComparer<Element>

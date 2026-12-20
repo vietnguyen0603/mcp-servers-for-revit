@@ -34,7 +34,7 @@ const ruleSchema = z
     value: z
       .union([z.string().max(1024), z.number().finite()])
       .optional()
-      .describe("Comparison value; numbers on length parameters are millimetres"),
+      .describe("Comparison value; numbers on length parameters use the wire unit"),
   })
   .superRefine((rule, ctx) => {
     if (!VALUELESS_OPERATORS.includes(rule.operator) && rule.value === undefined) {

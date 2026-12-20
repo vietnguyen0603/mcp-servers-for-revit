@@ -4,6 +4,7 @@
  */
 
 import { hasLengthUnit, parseLength } from "./lengthInput.js";
+import type { WireUnit } from "./wireUnits.js";
 
 export type DetailUnits = "mm" | "in" | "ft" | "px";
 
@@ -37,10 +38,14 @@ export interface DetailUnitOptions {
   scale?: number;
   /** Snap converted points to multiples of this many real inches. */
   snapIn?: number;
+  /** Unit of the model-space output (the document's wire unit; default mm). Paper widths stay mm. */
+  wireUnit?: WireUnit;
 }
 
 export interface DetailConverter {
   units: DetailUnits;
+  /** Unit of point()/length() output: mm, or decimal feet on imperial documents. */
+  wireUnit: WireUnit;
   /** Model millimetres per input unit (px mode: per image pixel). */
   mmPerUnit: number;
   /**
@@ -49,15 +54,15 @@ export interface DetailConverter {
    * px mode rejects strings with a unit.
    */
   value(value: Coord): number;
-  /** Input point -> model mm (px mode flips y; snapped when snapIn is set). */
+  /** Input point -> model wire unit (px mode flips y; snapped when snapIn is set). */
   point(p: PointInput): Point2;
-  /** Input length (radius, fillet) -> model mm. */
+  /** Input length (radius, fillet) -> model wire unit. */
   length(value: Coord): number;
   /** Text width: paper mm, or image px -> paper mm in px mode. A string with a unit is a paper length. */
   paperWidth(value: Coord): number;
 }
 
-/** Round to 1e-6 mm to keep payloads free of floating-point noise. */
+/** Round to 1e-6 (mm or ft) to keep payloads free of floating-point noise. */
 function clean(value: number): number {
   const rounded = Math.round(value * 1e6) / 1e6;
   return Object.is(rounded, -0) ? 0 : rounded;
@@ -78,6 +83,8 @@ export function createDetailConverter(options: DetailUnitOptions): DetailConvert
     mmPerUnit = MM_PER_UNIT[units];
   }
 
+  const wireUnit: WireUnit = options.wireUnit ?? "mm";
+  const toWire = (mm: number) => (wireUnit === "ft" ? mm / (12 * MM_PER_INCH) : mm);
   const snapMm = options.snapIn && options.snapIn > 0 ? options.snapIn * MM_PER_INCH : 0;
   const snap = (value: number) => (snapMm ? Math.round(value / snapMm) * snapMm : value);
 
@@ -93,13 +100,14 @@ export function createDetailConverter(options: DetailUnitOptions): DetailConvert
 
   return {
     units,
+    wireUnit,
     mmPerUnit,
     value,
     point: (p) => ({
-      x: clean(snap((value(p.x) - origin.x) * mmPerUnit)),
-      y: clean(snap(ySign * (value(p.y) - origin.y) * mmPerUnit)),
+      x: clean(toWire(snap((value(p.x) - origin.x) * mmPerUnit))),
+      y: clean(toWire(snap(ySign * (value(p.y) - origin.y) * mmPerUnit))),
     }),
-    length: (input) => clean(value(input) * mmPerUnit),
+    length: (input) => clean(toWire(value(input) * mmPerUnit)),
     paperWidth: (input) => {
       if (typeof input === "string" && hasLengthUnit(input)) return clean(parseLength(input));
       const v = typeof input === "number" ? input : parseLength(input);

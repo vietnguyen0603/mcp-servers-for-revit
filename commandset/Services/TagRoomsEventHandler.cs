@@ -178,6 +178,8 @@ namespace RevitMCPCommandSet.Services
 
                 // Create room tags
                 List<object> createdTags = new List<object>();
+                // Tag locations follow the wire unit (mm metric, decimal feet imperial).
+                var units = WireUnits.Resolve(_doc);
                 List<string> errors = new List<string>();
                 List<object> skippedRooms = new List<object>();
 
@@ -292,11 +294,12 @@ namespace RevitMCPCommandSet.Services
                                     roomId = room.Id.GetValue().ToString(),
                                     roomName = room.get_Parameter(BuiltInParameter.ROOM_NAME)?.AsString() ?? "Room",
                                     roomNumber = room.Number,
+                                    // Wire unit: mm metric, decimal feet imperial.
                                     location = new
                                     {
-                                        x = roomCenter.X * 304.8, // Convert to mm
-                                        y = roomCenter.Y * 304.8,
-                                        z = roomCenter.Z * 304.8
+                                        x = units.IsImperial ? roomCenter.X : roomCenter.X * 304.8,
+                                        y = units.IsImperial ? roomCenter.Y : roomCenter.Y * 304.8,
+                                        z = units.IsImperial ? roomCenter.Z : roomCenter.Z * 304.8
                                     }
                                 });
                             }
@@ -328,7 +331,8 @@ namespace RevitMCPCommandSet.Services
                         skippedRooms = skippedRooms.Count > 0 ? skippedRooms : null,
                         errors = errors.Count > 0 ? errors : null,
                         viewSwitched = viewSwitchMessage != null,
-                        message = resultMessage
+                        message = resultMessage,
+                        units = units.IsImperial ? "ft" : null
                     };
                 }
             }

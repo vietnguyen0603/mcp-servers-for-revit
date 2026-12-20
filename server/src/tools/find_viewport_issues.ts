@@ -8,7 +8,7 @@ const sheetIdStringSchema = z.string().regex(/^[1-9]\d*$/, "Element id must be a
 export function registerFindViewportIssuesTool(server: McpServer) {
   server.tool(
     "find_viewport_issues",
-    "Read-only sheet layout QA (no transaction): reports viewports that extend outside their sheet's boundary and viewports that overlap each other. Checks all sheets by default, or only the given sheetIds. Coordinates are sheet millimetres; each issue carries bboxMm so the caller can feed corrected positions straight into update_viewports or place_viewport. Complements find_tag_overlaps (overlapping tags) and audit_detail_library (detail-library text overlaps).",
+    "Read-only sheet layout QA (no transaction): reports viewports that extend outside their sheet's boundary and viewports that overlap each other. Checks all sheets by default, or only the given sheetIds. Coordinates are paper millimetres; each issue carries bboxMm so the caller can feed corrected positions straight into update_viewports or place_viewport. Complements find_tag_overlaps (overlapping tags) and audit_detail_library (detail-library text overlaps).",
     {
       sheetIds: z
         .array(sheetIdStringSchema)
@@ -21,7 +21,7 @@ export function registerFindViewportIssuesTool(server: McpServer) {
         .min(0)
         .optional()
         .default(0)
-        .describe("Issues smaller than this many millimetres are ignored"),
+        .describe("Issues smaller than this are ignored (paper mm)"),
     },
     async (args) => sendDocumentationCommand("find_viewport_issues", args)
   );

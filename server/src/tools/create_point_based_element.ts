@@ -1,11 +1,14 @@
 import { z } from "zod";
+import { signedIdSchema } from "../utils/idInput.js";
+import { wireLengthSchema } from "../utils/lengthInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
 
 export function registerCreatePointBasedElementTool(server: McpServer) {
   server.tool(
     "create_point_based_element",
-    "Create one or more point-based elements in Revit such as doors, windows, furniture, structural columns and isolated footings/pile caps. Supports batch creation with detailed parameters including family type ID, position, dimensions, and level information. All units are in millimeters (mm). Elevation rule for every category: the element sits on the level nearest to baseLevel (an elevation in mm) plus baseOffset; locationPoint.z is ignored for level-based placement. Columns span from that base up `height` mm (top level = nearest level at the top). Footings are created as structural footings with their top at baseLevel+baseOffset.",
+    "Create one or more point-based elements in Revit such as doors, windows, furniture, structural columns and isolated footings/pile caps. Supports batch creation with detailed parameters including family type ID, position, dimensions, and level information. "+
+    "Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). Elevation rule for every category: the element sits on the level nearest to baseLevel (an elevation) plus baseOffset; locationPoint.z is ignored for level-based placement. Columns span from that base up `height` (top level = nearest level at the top). Footings are created as structural footings with their top at baseLevel+baseOffset.",
     {
       data: z
         .array(
@@ -13,30 +16,28 @@ export function registerCreatePointBasedElementTool(server: McpServer) {
             name: z
               .string()
               .describe("Description of the element (e.g., door, window)"),
-            typeId: z
-              .number()
+            typeId: signedIdSchema
               .optional()
               .describe("The ID of the family type to create."),
             locationPoint: z
               .object({
-                x: z.number().describe("X coordinate"),
-                y: z.number().describe("Y coordinate"),
-                z: z.number().describe("Z coordinate"),
+                x: wireLengthSchema.describe("X coordinate (wire unit)"),
+                y: wireLengthSchema.describe("Y coordinate (wire unit)"),
+                z: wireLengthSchema.describe("Z coordinate (wire unit)"),
               })
               .describe(
                 "The position coordinates where the element will be placed"
               ),
-            width: z.number().describe("Width of the element in mm"),
-            depth: z.number().optional().describe("Depth of the element in mm"),
-            height: z.number().describe("Height of the element in mm"),
-            baseLevel: z.number().describe("Base level height"),
-            baseOffset: z.number().describe("Offset from the base level"),
+            width: wireLengthSchema.describe("Width of the element (wire unit)"),
+            depth: wireLengthSchema.optional().describe("Depth of the element (wire unit)"),
+            height: wireLengthSchema.describe("Height of the element (wire unit)"),
+            baseLevel: wireLengthSchema.describe("Base level height (wire unit)"),
+            baseOffset: wireLengthSchema.describe("Offset from the base level (wire unit)"),
             rotation: z
               .number()
               .optional()
               .describe("Rotation angle in degrees (0-360)"),
-            hostWallId: z
-              .number()
+            hostWallId: signedIdSchema
               .optional()
               .describe(
                 "The ElementId of a specific wall to use as host for doors/windows. " +

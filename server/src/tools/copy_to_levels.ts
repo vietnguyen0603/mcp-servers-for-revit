@@ -6,7 +6,7 @@ import { elementFilterShape, hasSelection } from "../utils/elementFilterSchemas.
 
 export const levelRangeSchema = z
   .object({
-    from: levelRefSchema.describe("First level of the range (name, id or elevation mm)"),
+    from: levelRefSchema.describe("First level of the range (name, id or elevation in the wire unit)"),
     to: levelRefSchema.describe("Last level of the range (inclusive)"),
   })
   .strict()
@@ -15,7 +15,7 @@ export const levelRangeSchema = z
 export const targetLevelsSchema = z.union([z.array(levelRefSchema).min(1).max(300), levelRangeSchema]);
 
 export const copyToLevelsShape = {
-  sourceLevel: levelRefSchema.describe("Level whose elements are copied (name, id or elevation mm)"),
+  sourceLevel: levelRefSchema.describe("Level whose elements are copied (name, id or elevation in the wire unit)"),
   targetLevels: targetLevelsSchema.describe(
     'Target levels: an array of names/ids/elevations, or {from, to} e.g. {"from":"L5","to":"L18"}'
   ),

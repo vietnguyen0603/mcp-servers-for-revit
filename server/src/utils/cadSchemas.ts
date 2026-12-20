@@ -17,7 +17,7 @@ export const cadRegionSchema = z
   })
   .strict()
   .refine((r) => r.maxX > r.minX && r.maxY > r.minY, { message: "region needs maxX > minX and maxY > minY" })
-  .describe("Plan rectangle in model mm (X/Y) to keep items from");
+  .describe("Plan rectangle in the wire unit (X/Y) to keep items from");
 
 export const regionModeSchema = z
   .enum(["intersects", "inside"])

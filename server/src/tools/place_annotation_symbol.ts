@@ -8,8 +8,8 @@ import {
 } from "../utils/documentationSchemas.js";
 
 const leaderSchema = z.object({
-  end: point3Schema.describe("Leader arrow end point (mm). Required: Revit's default end lands far from the symbol"),
-  elbow: point3Schema.optional().describe("Leader elbow point (mm)"),
+  end: point3Schema.describe("Leader arrow end point (wire unit; paper mm on sheets). Required: Revit's default end lands far from the symbol"),
+  elbow: point3Schema.optional().describe("Leader elbow point (wire unit; paper mm on sheets)"),
 });
 
 const symbolSchema = z
@@ -22,7 +22,7 @@ const symbolSchema = z
       .optional()
       .describe("Family name, or 'Family : Type'. Exact case-insensitive match first, then unique partial match"),
     typeName: z.string().min(1).max(256).optional(),
-    location: point3Schema.describe("Insertion point (mm), projected onto the view plane"),
+    location: point3Schema.describe("Insertion point (wire unit; paper mm on sheets), projected onto the view plane"),
     rotationDegrees: z.number().finite().optional().describe("Rotation about the view normal, counter-clockwise"),
     parameters: parameterValuesSchema
       .optional()
@@ -38,7 +38,7 @@ const symbolSchema = z
 export function registerPlaceAnnotationSymbolTool(server: McpServer) {
   server.tool(
     "place_annotation_symbol",
-    "Place annotation symbol families (Generic Annotations, and other view-based annotation symbols that are not tags) in a drafting/detail view or on a sheet, set their instance parameters and add leaders, in one undo step. Typical uses: sub-detail titles (e.g. '_TT-SY-Subtitle : Subtitle' with Detail='A', Text Above='BASE PLATE CONN.', Text Below, Length) and weld symbols (e.g. 'TT SF_Weld_Symbol : Both' with Top/Bottom Weld Size/Length, Field Weld, Weld All Around as Yes/No, Symbol Left, Tail Note, plus a leader to the joint); also elevation markers and grid heads drawn as symbols. Coordinates are millimetres projected onto the view plane. Call with listTypes=true and no symbols to list available family:type names, ids and their editable instance parameter names. Returns per-item results with succeeded/failed counts.",
+    "Place annotation symbol families (Generic Annotations, and other view-based annotation symbols that are not tags) in a drafting/detail view or on a sheet, set their instance parameters and add leaders, in one undo step. Typical uses: sub-detail titles (e.g. '_TT-SY-Subtitle : Subtitle' with Detail='A', Text Above='BASE PLATE CONN.', Text Below, Length) and weld symbols (e.g. 'TT SF_Weld_Symbol : Both' with Top/Bottom Weld Size/Length, Field Weld, Weld All Around as Yes/No, Symbol Left, Tail Note, plus a leader to the joint); also elevation markers and grid heads drawn as symbols. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial); sheet coordinates are paper mm. Points are projected onto the view plane. Call with listTypes=true and no symbols to list available family:type names, ids and their editable instance parameter names. Returns per-item results with succeeded/failed counts.",
     {
       viewId: elementIdSchema.optional().describe("View or sheet (default active view)"),
       listTypes: z.boolean().optional().describe("With no symbols: list annotation symbol types and their instance parameters"),

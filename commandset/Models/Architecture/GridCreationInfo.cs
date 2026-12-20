@@ -67,6 +67,10 @@ public class GridCreationInfo
     [JsonProperty("xExtentMax")]
     public double XExtentMax { get; set; } = 50000;
 
+    /// <summary>True when the caller sent xExtentMax (wire unit); otherwise the 50000 mm default applies.</summary>
+    [JsonIgnore]
+    public bool XExtentMaxProvided { get; set; }
+
     /// <summary>
     /// Minimum extent along Y-axis in millimeters (from project base point)
     /// </summary>
@@ -78,6 +82,10 @@ public class GridCreationInfo
     /// </summary>
     [JsonProperty("yExtentMax")]
     public double YExtentMax { get; set; } = 50000;
+
+    /// <summary>True when the caller sent yExtentMax (wire unit); otherwise the 50000 mm default applies.</summary>
+    [JsonIgnore]
+    public bool YExtentMaxProvided { get; set; }
 
     /// <summary>
     /// Elevation for grid lines in millimeters (Z-coordinate)

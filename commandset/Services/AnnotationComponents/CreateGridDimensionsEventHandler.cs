@@ -9,7 +9,8 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
     ///     Creates chain and overall dimensions between parallel linear grids in
     ///     a plan, section or elevation. Grids are grouped by their in-view
     ///     direction, ordered across that direction, and dimensioned near the
-    ///     requested grid end(s). Offsets are model millimetres measured inward
+    ///     requested grid end(s). Offsets are model lengths in the wire unit (mm metric,
+    ///     decimal feet imperial; defaults are 1500/800 mm) measured inward
     ///     from the grid end, so dimension strings sit between the bubbles and
     ///     the model.
     /// </summary>
@@ -42,8 +43,13 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             var overall = parameters.Value<bool?>("overall") ?? true;
             if (!chain && !overall)
                 return Fail("At least one of 'chain' or 'overall' must be true.");
-            var offset = DocumentationUtils.MmToFeet(parameters.Value<double?>("offsetMm") ?? DefaultOffsetMm);
-            var overallOffset = DocumentationUtils.MmToFeet(parameters.Value<double?>("overallOffsetMm") ?? DefaultOverallOffsetMm);
+            var units = WireUnits.Resolve(doc);
+            var offset = parameters.Value<double?>("offsetMm") is double requestedOffset
+                ? units.ToInternal(requestedOffset)
+                : DocumentationUtils.MmToFeet(DefaultOffsetMm);
+            var overallOffset = parameters.Value<double?>("overallOffsetMm") is double requestedOverall
+                ? units.ToInternal(requestedOverall)
+                : DocumentationUtils.MmToFeet(DefaultOverallOffsetMm);
             var skipExisting = parameters.Value<bool?>("skipExisting") ?? true;
             var sides = (parameters["sides"]?.ToObject<List<string>>() ?? new List<string> { "Start" })
                 .Select(s => DocumentationUtils.ParseEnum(s, GridEnd.Start))

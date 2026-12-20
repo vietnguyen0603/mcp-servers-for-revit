@@ -6,9 +6,10 @@ using RevitMCPCommandSet.Utils;
 namespace RevitMCPCommandSet.Services.AnnotationComponents
 {
     /// <summary>
-    ///     Creates text notes. Locations are model millimetres for model views
-    ///     and sheet millimetres for sheets; width is paper-space millimetres.
-    ///     Optional leaders (end/elbow points in the same millimetre coordinates)
+    ///     Creates text notes. Locations are in the project wire unit (mm metric,
+    ///     decimal feet imperial) for model/drafting views and sheet millimetres
+    ///     for sheets; width is paper-space millimetres.
+    ///     Optional leaders (end/elbow points in the same coordinates as location)
     ///     and whole-note formatting are applied after creation. The type is
     ///     textNoteTypeId, else textNoteTypeName (exact, then unique partial match).
     /// </summary>
@@ -21,16 +22,18 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             var doc = uiDoc.Document;
             var items = DocumentationUtils.RequireArray(parameters, "notes");
             List<TextNoteType> textNoteTypes = null;
+            var units = WireUnits.Resolve(doc);
             var results = DocumentationUtils.RunBatch(doc, "MCP: Create Text Notes", items, item =>
             {
                 var text = item.Value<string>("text");
                 if (string.IsNullOrEmpty(text))
                     throw new ArgumentException("'text' is required.");
-                var location = DocumentationUtils.ReadPointMm(item["location"])
-                               ?? throw new ArgumentException("'location' is required (mm).");
-
                 var view = DocumentationUtils.GetElement<View>(doc, DocumentationUtils.ReadId(item, "viewId"))
                            ?? uiDoc.ActiveView;
+                // Sheets are paper space (always mm); model and drafting views follow the wire unit.
+                var onSheet = view is ViewSheet;
+                var location = (onSheet ? DocumentationUtils.ReadPointMm(item["location"]) : units.ReadPoint(item["location"]))
+                               ?? throw new ArgumentException($"'location' is required ({(onSheet ? "mm" : units.WireUnit)}).");
                 if (view.IsTemplate)
                     throw new ArgumentException("Text notes cannot be placed in a view template.");
 
@@ -83,8 +86,10 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 };
             });
 
-            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} text notes.",
-                DocumentationUtils.Summarize(results));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (units.IsImperial)
+                summary["units"] = "ft";
+            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} text notes.", summary);
         }
     }
 }

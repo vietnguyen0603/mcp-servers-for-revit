@@ -101,12 +101,18 @@ namespace RevitMCPCommandSet.Utils
             public Context(Document doc)
             {
                 Doc = doc;
+                Units = WireUnits.Resolve(doc);
                 Levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
                     .OrderBy(l => l.Elevation).ToList();
                 LevelsById = Levels.ToDictionary(l => l.Id.GetValue());
             }
 
             public Document Doc { get; }
+            /// <summary>Wire unit for reported lengths (mm metric, decimal feet imperial).</summary>
+            public WireUnits Units { get; }
+            /// <summary>Internal feet in the wire unit (mm keep the 0.1 rounding of ToMm).</summary>
+            public double Out(double feet) => Units.IsImperial ? feet : ToMm(feet);
+            public string Key(string key) => Units.Key(key);
             public List<Level> Levels { get; }
             public Dictionary<long, Level> LevelsById { get; }
             public int BooleanFailures { get; set; }

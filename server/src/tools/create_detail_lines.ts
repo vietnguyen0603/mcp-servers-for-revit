@@ -13,7 +13,7 @@ const lineItemSchema = z.union([
   z
     .object({
       center: point3LengthSchema,
-      radius: positiveLengthSchema().describe("Radius (mm, or a unit string such as 6\")"),
+      radius: positiveLengthSchema().describe("Radius (wire unit; strings like 6\" accepted)"),
       startAngleDeg: z.number().finite().optional().default(0),
       endAngleDeg: z.number().finite().optional().default(360),
       lineStyle: lineStyle.optional(),
@@ -29,12 +29,12 @@ const lineItemSchema = z.union([
       filletRadius: lengthSchema
         .refine((v) => v >= 0, { message: "must not be negative" })
         .optional()
-        .describe("Round every corner with a tangent arc of this radius (mm); end points of open polylines stay sharp"),
+        .describe("Round every corner with a tangent arc of this radius (wire unit); end points of open polylines stay sharp"),
       filletRadii: z
         .array(lengthSchema.refine((v) => v >= 0, { message: "must not be negative" }))
         .max(1000)
         .optional()
-        .describe("Per-vertex fillet radius (mm), one per point (0 = sharp); overrides filletRadius"),
+        .describe("Per-vertex fillet radius (wire unit), one per point (0 = sharp); overrides filletRadius"),
     })
     .strict()
     .refine((poly) => poly.filletRadii === undefined || poly.filletRadii.length === poly.points.length, {
@@ -49,7 +49,7 @@ const lineItemSchema = z.union([
 export function registerCreateDetailLinesTool(server: McpServer) {
   server.tool(
     "create_detail_lines",
-    "Create view-specific detail lines, arcs and polylines in a view or on a sheet. Model points and radii use the active wire unit (millimetres for metric projects, feet for imperial projects); sheet and drafting-view coordinates stay millimetres. Strings may carry units such as 2'-9\", 3/4\", 300mm and are projected onto the view plane. lineStyle is the name of a Lines subcategory such as 'Thin Lines'; an item's lineStyle overrides the request default. Not available in 3D views or schedules.",
+    "Create view-specific detail lines, arcs and polylines in a view or on a sheet. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 2'-9\" or 300mm accepted); drafting views are model space, only sheet coordinates stay paper mm. Points are projected onto the view plane. lineStyle is the name of a Lines subcategory such as 'Thin Lines'; an item's lineStyle overrides the request default. Not available in 3D views or schedules.",
     {
       viewId: elementIdSchema.optional().describe("View or sheet (default active view)"),
       lineStyle: lineStyle.optional().describe("Default line style for all items"),

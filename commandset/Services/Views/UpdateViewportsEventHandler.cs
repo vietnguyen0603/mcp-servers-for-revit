@@ -100,10 +100,12 @@ namespace RevitMCPCommandSet.Services.Views
 #endif
             }
 
-            if (ViewportUtils.TryReadAnchor(item, out var viewPoint, out var sheetPoint))
+            if (ViewportUtils.TryReadAnchor(doc, item, out var viewPoint, out var sheetPoint))
             {
                 doc.Regenerate();
                 state.Anchor = ViewportUtils.Anchor(doc, viewport, viewPoint, sheetPoint);
+                if (WireUnits.Resolve(doc).IsImperial)
+                    state.Anchor["viewPointUnits"] = "ft";
             }
 
             state.Number = number;

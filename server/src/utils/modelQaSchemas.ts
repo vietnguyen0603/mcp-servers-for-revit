@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { idSchema } from "./idInput.js";
 
 /**
  * Shared inputs for join_elements and check_model: model categories by a
@@ -55,7 +56,7 @@ export const levelNamesSchema = z
   .max(500)
   .describe("Level names to scope to (exact, case-insensitive)");
 
-export const modelElementIdsSchema = z.array(z.number().int().positive()).min(1).max(100000);
+export const modelElementIdsSchema = z.array(idSchema).min(1).max(100000);
 
 /** Absolute Windows path of a .json file on the Revit machine. */
 export const outFileSchema = z

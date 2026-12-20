@@ -24,7 +24,7 @@ const FILTER_OPERATORS = [
 export function registerCreateScheduleTool(server: McpServer) {
   server.tool(
     "create_schedule",
-    "Create a Revit schedule for a category with fields, filters and sorting/grouping. Fields are matched by their schedulable name (as shown in Revit's Schedule Properties), case-insensitively; unknown fields are reported as warnings, and if none match the available field names are listed. Fields used only for filtering or sorting are added hidden. Numeric filter values on length fields are millimetres.",
+    "Create a Revit schedule for a category with fields, filters and sorting/grouping. Fields are matched by their schedulable name (as shown in Revit's Schedule Properties), case-insensitively; unknown fields are reported as warnings, and if none match the available field names are listed. Fields used only for filtering or sorting are added hidden. Numeric filter values on length fields use the wire unit (mm on metric projects, decimal feet on imperial).",
     {
       category: z
         .string()

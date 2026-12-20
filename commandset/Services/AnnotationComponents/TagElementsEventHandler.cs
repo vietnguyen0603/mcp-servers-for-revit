@@ -76,12 +76,14 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             var orientation = modelOrientation
                 ? TagOrientation.Horizontal
                 : DocumentationUtils.ParseEnum(orientationText, TagOrientation.Horizontal);
-            var offset = DocumentationUtils.ReadPointMm(parameters["offset"]) ?? XYZ.Zero;
-            var normalOffset = DocumentationUtils.MmToFeet(parameters.Value<double?>("offsetAlongNormalMm") ?? 0);
+            // Model-space distances follow the wire unit (mm metric, decimal feet imperial); *PaperMm stay paper mm.
+            var units = WireUnits.Resolve(doc);
+            var offset = units.ReadPoint(parameters["offset"]) ?? XYZ.Zero;
+            var normalOffset = units.ToInternal(parameters.Value<double?>("offsetAlongNormalMm") ?? 0);
             var avoidOverlaps = parameters.Value<bool?>("avoidOverlaps") ?? false;
             var maxShiftTries = Math.Max(1, Math.Min(parameters.Value<int?>("maxShiftTries") ?? 24, 90));
             var shiftStepMm = parameters.Value<double?>("shiftStepMm");
-            var shiftStep = shiftStepMm != null && shiftStepMm > 0 ? DocumentationUtils.MmToFeet(shiftStepMm.Value) : (double?)null;
+            var shiftStep = shiftStepMm != null && shiftStepMm > 0 ? units.ToInternal(shiftStepMm.Value) : (double?)null;
 
             var placement = ParsePlacement(parameters.Value<string>("placement"));
             var scale = Math.Max(1, view.Scale);
@@ -258,6 +260,7 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             if (deferLeader) response["leadersAdded"] = leadersAdded;
             if (tagType != null) response["tagType"] = $"{tagType.FamilyName}: {tagType.Name}";
             if (notes.Count > 0) response["notes"] = new JArray(notes);
+            if (units.IsImperial) response["units"] = "ft";
             return Ok(message, response);
         }
 

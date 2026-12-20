@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { getWireUnits } from "../src/utils/wireUnits.js";
+import { getWireUnits, invalidateWireUnits, WIRE_UNITS_TTL_MS } from "../src/utils/wireUnits.js";
+import { RevitClientConnection } from "../src/utils/SocketClient.js";
+import { wireLengthSchema } from "../src/utils/lengthInput.js";
 
 describe("getWireUnits", () => {
   it("caches a valid discovery result for one connection", async () => {
@@ -24,5 +26,41 @@ describe("getWireUnits", () => {
 
     await expect(getWireUnits(missing as any)).resolves.toMatchObject({ wireUnit: "mm", imperial: false });
     await expect(getWireUnits(invalid as any)).resolves.toMatchObject({ wireUnit: "mm", imperial: false });
+  });
+
+  it("re-discovers after the TTL or an explicit invalidation (document switch)", async () => {
+    const client = {
+      sendCommand: vi
+        .fn()
+        .mockResolvedValueOnce({ wireUnit: "ft", imperial: true, lengthUnitTypeId: "ft", documentId: 1 })
+        .mockResolvedValueOnce({ wireUnit: "mm", imperial: false, lengthUnitTypeId: "mm", documentId: 2 })
+        .mockResolvedValueOnce({ wireUnit: "ft", imperial: true, lengthUnitTypeId: "ft", documentId: 1 }),
+    };
+    const t0 = 1_000_000;
+    await expect(getWireUnits(client, t0)).resolves.toMatchObject({ wireUnit: "ft" });
+    await expect(getWireUnits(client, t0 + WIRE_UNITS_TTL_MS - 1)).resolves.toMatchObject({ wireUnit: "ft" });
+    await expect(getWireUnits(client, t0 + WIRE_UNITS_TTL_MS)).resolves.toMatchObject({ wireUnit: "mm", documentId: 2 });
+    invalidateWireUnits(client);
+    await expect(getWireUnits(client, t0 + WIRE_UNITS_TTL_MS + 1)).resolves.toMatchObject({ wireUnit: "ft" });
+    expect(client.sendCommand).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("RevitClientConnection.sendCommand", () => {
+  it("resolves unit strings to the wire unit for every command, with one discovery per connection", async () => {
+    const connection = new RevitClientConnection("127.0.0.1", 1);
+    const raw = vi.spyOn(connection as any, "sendRaw").mockImplementation(async (command: unknown) =>
+      command === "get_wire_units" ? { wireUnit: "ft", imperial: true, lengthUnitTypeId: "ft", documentId: 3 } : { ok: true }
+    );
+    await connection.sendCommand("create_walls", { walls: [{ height: wireLengthSchema.parse("11'-4\""), offset: 2 }] });
+    await connection.sendCommand("create_walls", { walls: [{ height: wireLengthSchema.parse("300mm") }] });
+    await connection.sendCommand("list_views", { limit: 5 });
+    expect(raw.mock.calls.map((call) => call[0])).toEqual(["get_wire_units", "create_walls", "create_walls", "list_views"]);
+    const wall = (raw.mock.calls[1][1] as any).walls[0];
+    expect(typeof wall.height).toBe("number");
+    expect(wall.height).toBeCloseTo(11 + 4 / 12, 9);
+    expect(wall.offset).toBe(2);
+    expect((raw.mock.calls[2][1] as any).walls[0].height).toBeCloseTo(300 / 304.8, 9);
+    connection.socket.destroy();
   });
 });

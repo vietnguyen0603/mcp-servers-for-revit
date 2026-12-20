@@ -130,15 +130,15 @@ namespace RevitMCPCommandSet.Services.Foundations
                 if (!(instance.Location is LocationCurve location))
                     throw new InvalidOperationException("The copy has no location curve (the seed is not a line-based family).");
                 var z = location.Curve.GetEndPoint(0).Z;
-                var start = FoundationModelUtils.ReadXY(item["start"], z, "start");
-                var end = FoundationModelUtils.ReadXY(item["end"], z, "end");
+                var start = FoundationModelUtils.ReadXY(_ctx, item["start"], z, "start");
+                var end = FoundationModelUtils.ReadXY(_ctx, item["end"], z, "end");
                 if (start.DistanceTo(end) < doc.Application.ShortCurveTolerance)
                     throw new ArgumentException("start and end are (almost) the same point.");
                 location.Curve = Line.CreateBound(start, end);
 
-                var offsetMm = item.Value<double?>("offset");
-                if (offsetMm.HasValue || Math.Abs(prep.ExtraOffset) > 1e-9)
-                    SetHostOffset(instance, FoundationModelUtils.ToFeet(offsetMm ?? 0) + prep.ExtraOffset, warnings);
+                var offset = item.Value<double?>("offset");
+                if (offset.HasValue || Math.Abs(prep.ExtraOffset) > 1e-9)
+                    SetHostOffset(instance, _ctx.In(offset ?? 0) + prep.ExtraOffset, warnings);
 
                 FoundationModelUtils.SetMark(_ctx, instance, item, warnings);
                 var comments = item.Value<string>("comments");
@@ -164,11 +164,11 @@ namespace RevitMCPCommandSet.Services.Foundations
                     ["familyName"] = symbol.FamilyName,
                     ["typeName"] = symbol.Name,
                     ["levelName"] = prep.Level.Name,
-                    ["lengthMm"] = FoundationModelUtils.ToMm(start.DistanceTo(end))
+                    [_ctx.Key("lengthMm")] = _ctx.Out(start.DistanceTo(end))
                 };
                 var hostOffset = HostOffsetParameter(instance);
                 if (hostOffset != null)
-                    result["offsetMm"] = FoundationModelUtils.ToMm(hostOffset.AsDouble());
+                    result[_ctx.Key("offsetMm")] = _ctx.Out(hostOffset.AsDouble());
                 FoundationModelUtils.AddWarnings(result, warnings);
                 return result;
             }

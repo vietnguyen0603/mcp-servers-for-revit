@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wireLengthSchema } from "../utils/lengthInput.js";
 
 export const linkPdfShape = {
   path: z
@@ -15,8 +16,8 @@ export const linkPdfShape = {
   page: z.number().int().min(1).max(10000).optional().default(1),
   location: z
     .object({
-      x: z.number().finite().describe("Model X coordinate in the active wire unit"),
-      y: z.number().finite().describe("Model Y coordinate in the active wire unit"),
+      x: wireLengthSchema.describe("Model X coordinate (wire unit)"),
+      y: wireLengthSchema.describe("Model Y coordinate (wire unit)"),
     })
     .strict()
     .optional(),
@@ -33,7 +34,7 @@ export function linkPdfProblem(_args: LinkPdfArgs): string | null {
 export function registerLinkPdfTool(server: McpServer) {
   server.tool(
     "link_pdf",
-    "Link or import a PDF file into a Revit view (image underlay) with page/placement options. Requires the Revit PDF import add-in; reads the page, places it at the given location in the active wire unit (millimetres for metric projects, feet for imperial projects) with the chosen placement point. Returns the imageTypeId, imageInstanceId, viewId, page, mode, width/height in the active wire unit.",
+    "Link or import a PDF file into a Revit view (image underlay) with page/placement options. Requires the Revit PDF import add-in; reads the page, places it at the given location with the chosen placement point. Returns the imageTypeId, imageInstanceId, viewId, page, mode, width/height. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted for location).",
     linkPdfShape,
     async (args) => {
       const problem = linkPdfProblem(args);

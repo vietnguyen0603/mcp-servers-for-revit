@@ -5,8 +5,8 @@ import { point2Schema } from "./documentationSchemas.js";
 
 export const viewportAnchorSchema = z
   .object({
-    viewPoint: point2Schema.describe("Point in the view's model coordinates (mm), e.g. a detail line end point"),
-    sheetPoint: point2Schema.describe("Where that point must land on the sheet (sheet mm)"),
+    viewPoint: point2Schema.describe("Point in the view's model coordinates (wire unit), e.g. a detail line end point"),
+    sheetPoint: point2Schema.describe("Where that point must land on the sheet (paper mm)"),
   })
   .strict()
   .describe(

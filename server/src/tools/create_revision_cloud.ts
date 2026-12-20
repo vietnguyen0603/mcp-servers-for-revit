@@ -7,8 +7,8 @@ const cloudSchema = z
     rectangle: z
       .object({ min: point3Schema, max: point3Schema })
       .optional()
-      .describe("Opposite corners (mm), aligned with the view"),
-    points: z.array(point3Schema).min(3).max(500).optional().describe("Polygon vertices (mm)"),
+      .describe("Opposite corners (wire unit), aligned with the view"),
+    points: z.array(point3Schema).min(3).max(500).optional().describe("Polygon vertices (wire unit)"),
   })
   .refine((cloud) => Boolean(cloud.rectangle) !== Boolean(cloud.points), {
     message: "Provide exactly one of rectangle or points",
@@ -17,7 +17,7 @@ const cloudSchema = z
 export function registerCreateRevisionCloudTool(server: McpServer) {
   server.tool(
     "create_revision_cloud",
-    "Create revision clouds around rectangles or polygons in a view or on a sheet, projected onto the view plane. Model coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects); sheet coordinates stay millimetres. Clouds are assigned to revisionId, or to the latest revision by default; issued revisions cannot receive new clouds. Not available in 3D views or schedules.",
+    "Create revision clouds around rectangles or polygons in a view or on a sheet, projected onto the view plane. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial); on sheets coordinates are paper mm. Clouds are assigned to revisionId, or to the latest revision by default; issued revisions cannot receive new clouds. Not available in 3D views or schedules.",
     {
       viewId: elementIdSchema.optional().describe("View or sheet (default active view)"),
       revisionId: elementIdSchema.optional().describe("Revision (default latest)"),

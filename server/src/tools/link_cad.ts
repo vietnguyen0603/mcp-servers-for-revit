@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { elementIdSchema, point3Schema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wireLengthSchema, wirePoint3LengthSchema } from "../utils/lengthInput.js";
 import { cadError, layerPatternsSchema } from "../utils/cadSchemas.js";
 
 export const linkCadShape = {
@@ -37,12 +38,12 @@ export const linkCadShape = {
     .optional()
     .default("origin")
     .describe("Auto - Origin to Internal Origin (default), Auto - Center to Center (uses the view), or By Shared Coordinates"),
-  insertionPoint: point3Schema.optional().describe("Origin positioning only: model point (mm) for the CAD origin"),
+  insertionPoint: wirePoint3LengthSchema.optional().describe("Origin positioning only: model point (wire unit) for the CAD origin"),
   placementLevel: z
     .union([z.string().min(1).max(256), elementIdSchema])
     .optional()
     .describe("Level name or id to place on (Base Level); without viewId a plan view of this level is used"),
-  baseOffset: z.number().finite().optional().describe("Base Offset from the level (mm), model-wide placement only"),
+  baseOffset: wireLengthSchema.optional().describe("Base Offset from the level (wire unit), model-wide placement only"),
   colorMode: z
     .enum(["preserve", "invert", "blackAndWhite"])
     .optional()
@@ -81,7 +82,7 @@ export function registerLinkCadTool(server: McpServer) {
   server.tool(
     "link_cad",
     "Link or import a DWG/DXF file (Insert > Link CAD / Import CAD) with the dialog options: target view or all views, current view only, units, positioning (origin / center / shared), placement level and offset, colour mode, layer selection, correct lines slightly off axis, pin. " +
-      "Returns the ImportInstance id, the CADLinkType id, the instance transform (origin mm, rotation) and the layer list. Read the drawing with get_cad_geometry; convert it to native lines with trace_cad_import. One undo step.",
+      "Returns the ImportInstance id, the CADLinkType id, the instance transform (origin, rotation) and the layer list. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). Read the drawing with get_cad_geometry; convert it to native lines with trace_cad_import. One undo step.",
     linkCadShape,
     async (args) => {
       const problem = linkCadProblem(args);

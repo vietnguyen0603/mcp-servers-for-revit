@@ -141,7 +141,7 @@ export function estimateLineCount(text: string, width: number, textHeight: numbe
 }
 
 export interface TableSpec {
-  origin: Point2; // model mm, top-left
+  origin: Point2; // model space in mm (converted to the wire unit by create_drafted_table), top-left
   columns: number[]; // paper mm
   rows: number[]; // paper mm
   scale: number;

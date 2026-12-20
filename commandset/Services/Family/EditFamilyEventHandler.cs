@@ -40,6 +40,8 @@ namespace RevitMCPCommandSet.Services.Families
                 return Fail("Give at least one edit or saveAs.");
 
             var reloadDocument = ResolveReloadDocument(hostDocument, parameters["reloadInto"] as JObject);
+            // Length values follow the project's wire unit (mm metric, decimal feet imperial).
+            var units = WireUnits.Resolve(hostDocument);
 
             var planned = new JArray();
             var failed = new JArray();
@@ -53,7 +55,7 @@ namespace RevitMCPCommandSet.Services.Families
                     var editObject = edit as JObject;
                     try
                     {
-                        planned.Add(PlanEdit(manager, editObject ?? throw new ArgumentException("Each edit must be an object.")));
+                        planned.Add(PlanEdit(units, manager, editObject ?? throw new ArgumentException("Each edit must be an object.")));
                     }
                     catch (Exception ex)
                     {
@@ -83,6 +85,7 @@ namespace RevitMCPCommandSet.Services.Families
             };
             if (saveAs != null) response["saveAs"] = saveAs;
             if (reloadDocument != null) response["reloadInto"] = reloadDocument.Title;
+            if (units.IsImperial) response["units"] = "ft";
 
             const string limitation =
                 "Live family editing is not enabled: EditFamily, SaveAs and LoadFamily have not been verified in the external-event host path.";
@@ -176,7 +179,7 @@ namespace RevitMCPCommandSet.Services.Families
 
         // ---------------------------------------------------------------- edits
 
-        private static JObject PlanEdit(FamilyManager manager, JObject edit)
+        private static JObject PlanEdit(WireUnits units, FamilyManager manager, JObject edit)
         {
             var parameterName = edit.Value<string>("parameter")?.Trim();
             if (string.IsNullOrWhiteSpace(parameterName))
@@ -215,9 +218,9 @@ namespace RevitMCPCommandSet.Services.Families
             if (parameter.IsDeterminedByFormula)
                 throw new ArgumentException($"Parameter '{parameterName}' is driven by a formula; set the formula instead of a value.");
 
-            var current = ReadCurrentValue(manager, parameter);
+            var current = ReadCurrentValue(units, manager, parameter);
             var value = edit["value"];
-            var planned = PlanValue(parameter, value);
+            var planned = PlanValue(units, parameter, value);
             return new JObject
             {
                 ["parameter"] = parameter.Definition.Name,
@@ -240,13 +243,13 @@ namespace RevitMCPCommandSet.Services.Families
                 ?? parameters.FirstOrDefault(p => p.Definition.Name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
-        private static object ReadCurrentValue(FamilyManager manager, FamilyParameter parameter)
+        private static object ReadCurrentValue(WireUnits units, FamilyManager manager, FamilyParameter parameter)
         {
             var type = manager.CurrentType;
             if (type == null || !type.HasValue(parameter)) return null;
             switch (parameter.StorageType)
             {
-                case StorageType.Double: return type.AsDouble(parameter) * 304.8;
+                case StorageType.Double: return units.IsImperial ? type.AsDouble(parameter) : type.AsDouble(parameter) * 304.8;
                 case StorageType.Integer: return type.AsInteger(parameter);
                 case StorageType.String: return type.AsString(parameter);
                 case StorageType.ElementId: return type.AsElementId(parameter)?.GetValue();
@@ -254,8 +257,8 @@ namespace RevitMCPCommandSet.Services.Families
             }
         }
 
-        /// <summary>The value the parameter would hold; lengths are millimetres on the wire and internal feet in Revit.</summary>
-        private static JToken PlanValue(FamilyParameter parameter, JToken value)
+        /// <summary>The value the parameter would hold; lengths are in the wire unit (mm or ft) and internal feet in Revit.</summary>
+        private static JToken PlanValue(WireUnits units, FamilyParameter parameter, JToken value)
         {
             var text = value.Type == JTokenType.String ? value.Value<string>() : value.ToString();
             switch (parameter.StorageType)
@@ -274,7 +277,7 @@ namespace RevitMCPCommandSet.Services.Families
                     if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
                         throw new ArgumentException($"Parameter '{parameter.Definition.Name}' expects a number.");
                     return IsLength(parameter)
-                        ? new JObject { ["mm"] = number, ["internalFeet"] = number / 304.8 }
+                        ? new JObject { [units.WireUnit] = number, ["internalFeet"] = units.ToInternal(number) }
                         : new JValue(number);
 
                 case StorageType.ElementId:

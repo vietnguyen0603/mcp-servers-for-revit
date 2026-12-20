@@ -6,6 +6,7 @@ import {
   point3Schema,
   sendDocumentationCommand,
 } from "../utils/documentationSchemas.js";
+import { wireLengthSchema, wirePositiveLengthSchema } from "../utils/lengthInput.js";
 
 const PLAN_TYPES = ["FloorPlan", "CeilingPlan", "StructuralPlan"];
 
@@ -21,21 +22,17 @@ const viewSchema = z
       .object({ start: point2Schema, end: point2Schema })
       .optional()
       .describe(
-        "Section only: cut line in plan (mm). The section looks to the left of start→end, so a line drawn left to right looks up/north."
+        "Section only: cut line in plan (wire unit). The section looks to the left of start→end, so a line drawn left to right looks up/north."
       ),
     flip: z.boolean().optional().describe("Section only: look to the other side of the cut line"),
-    bottomElevation: z
-      .number()
-      .finite()
+    bottomElevation: wireLengthSchema
       .optional()
-      .describe("Section only: bottom of the crop in mm (default lowest level - 1000)"),
-    topElevation: z
-      .number()
-      .finite()
+      .describe("Section only: bottom of the crop (wire unit; default lowest level - 1000 mm)"),
+    topElevation: wireLengthSchema
       .optional()
-      .describe("Section only: top of the crop in mm (default highest level + 3000)"),
-    depth: z.number().positive().optional().describe("Section only: far clip depth in mm (default 1000)"),
-    origin: point3Schema.optional().describe("Elevation only: marker location (mm)"),
+      .describe("Section only: top of the crop (wire unit; default highest level + 3000 mm)"),
+    depth: wirePositiveLengthSchema().optional().describe("Section only: far clip depth (wire unit; default 1000 mm)"),
+    origin: point3Schema.optional().describe("Elevation only: marker location (wire unit)"),
     lookDirection: point2Schema
       .optional()
       .describe("Elevation only: plan direction the elevation looks towards, e.g. {x:0,y:1} looks north (default)"),
@@ -64,7 +61,7 @@ const viewSchema = z
 export function registerCreateViewTool(server: McpServer) {
   server.tool(
     "create_view",
-    "Create Revit views: floor, ceiling and structural plans (per level), sections (from a plan cut line), elevations (marker at a point looking in a plan direction), isometric 3D views and drafting views. Optionally set name, scale, detail level and view template. Model coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects); drafting-view coordinates stay millimetres. Per-view errors are reported without discarding the other views, and the whole batch is one undo step.",
+    "Create Revit views: floor, ceiling and structural plans (per level), sections (from a plan cut line), elevations (marker at a point looking in a plan direction), isometric 3D views and drafting views. Optionally set name, scale, detail level and view template. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial). Drafting views are model space. Per-view errors are reported without discarding the other views, and the whole batch is one undo step.",
     {
       views: z.array(viewSchema).min(1).max(100).describe("Views to create"),
     },

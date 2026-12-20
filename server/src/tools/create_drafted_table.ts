@@ -4,6 +4,10 @@ import { withRevitConnection } from "../utils/ConnectionManager.js";
 import { elementIdSchema } from "../utils/documentationSchemas.js";
 import { layoutTable, type TableCell, validateCells } from "../utils/tableLayout.js";
 import { readIds, resolveViewInfo, type RevitSender, runChunkedBatch } from "../utils/revitBatch.js";
+import { resolveWireLengths, wireLengthSchema } from "../utils/lengthInput.js";
+import { getWireUnits } from "../utils/wireUnits.js";
+
+const MM_PER_FOOT = 304.8;
 
 const size = z.number().positive().max(2000);
 const styleName = z.string().min(1).max(256);
@@ -24,12 +28,12 @@ const cellSchema = z
 export const draftedTableShape = {
   viewId: elementIdSchema.optional().describe("Drafting/detail view (default active view)"),
   origin: z
-    .object({ x: z.number().finite(), y: z.number().finite() })
+    .object({ x: wireLengthSchema, y: wireLengthSchema })
     .strict()
-    .describe("Top-left corner of the table (view model mm)"),
+    .describe("Top-left corner of the table in view model coordinates (wire unit)"),
   columns: z.array(size).min(1).max(50).describe("Column widths, paper mm, left to right"),
   rows: z.array(size).min(1).max(200).describe("Row heights, paper mm, top to bottom"),
-  scale: z.number().int().min(1).max(100000).optional().describe("Model mm = paper mm x scale (default the view scale)"),
+  scale: z.number().int().min(1).max(100000).optional().describe("Model size = paper size x scale (default the view scale)"),
   cells: z.array(cellSchema).max(2000).describe("Cell texts; rowSpan/colSpan merge cells (no rules drawn inside)"),
   borderStyle: styleName.optional().default("PEN5").describe("Line style of the outer border and heavy rules"),
   ruleStyle: styleName.optional().default("PEN1").describe("Line style of the other rules"),
@@ -70,8 +74,15 @@ export async function runDraftedTable(client: RevitSender, args: DraftedTableArg
   }
   result.scale = scale;
 
+  // The layout works in model mm (paper mm x scale); Revit reads the wire unit.
+  const { wireUnit } = await getWireUnits(client);
+  const origin = resolveWireLengths(args.origin, wireUnit) as { x: number; y: number };
+  const mmPerWire = wireUnit === "ft" ? MM_PER_FOOT : 1;
+  const toWire = (p: { x: number; y: number }) =>
+    mmPerWire === 1 ? p : { x: Math.round((p.x / mmPerWire) * 1e9) / 1e9, y: Math.round((p.y / mmPerWire) * 1e9) / 1e9 };
+
   const layout = layoutTable({
-    origin: args.origin,
+    origin: { x: Number(origin.x) * mmPerWire, y: Number(origin.y) * mmPerWire },
     columns: args.columns,
     rows: args.rows,
     scale,
@@ -87,7 +98,8 @@ export async function runDraftedTable(client: RevitSender, args: DraftedTableArg
   });
   result.size = { widthMm: layout.width, heightMm: layout.height };
 
-  const lineOutcomes = await runChunkedBatch(client, "create_detail_lines", "lines", layout.lines, { viewId });
+  const lines = layout.lines.map((line) => ({ ...line, start: toWire(line.start), end: toWire(line.end) }));
+  const lineOutcomes = await runChunkedBatch(client, "create_detail_lines", "lines", lines, { viewId });
   let lineCount = 0;
   lineOutcomes.forEach((outcome, i) => {
     const ids = outcome.success ? readIds(outcome.data, "detailCurveIds") : [];
@@ -102,7 +114,7 @@ export async function runDraftedTable(client: RevitSender, args: DraftedTableArg
   if (layout.notes.length > 0) {
     const notes = layout.notes.map((note) => ({
       text: note.text,
-      location: note.location,
+      location: toWire(note.location),
       viewId,
       textNoteTypeName: note.textType,
       width: note.width,
@@ -128,7 +140,7 @@ export async function runDraftedTable(client: RevitSender, args: DraftedTableArg
 export function registerCreateDraftedTableTool(server: McpServer) {
   server.tool(
     "create_drafted_table",
-    "Draw a table (schedule-like grid) with detail lines and text notes in a drafting/detail view - for drafted schedules such as rebar, anchor or hold-down tables on typical-detail sheets. origin is the top-left corner in view model mm; column widths and row heights are paper mm (model = paper x scale, default the view scale). Cells may merge with rowSpan/colSpan: rules are not drawn inside merged cells. The outer border and rules listed in heavyRows (top rule of that row index) / heavyCols (left rule of that column) use borderStyle (default PEN5), other rules ruleStyle (default PEN1). Cell text is wrapped to the cell width minus padding, aligned per cell (default Center) and centred vertically by an estimate of the wrapped line count. Optional title is centred above the table. " +
+    "Draw a table (schedule-like grid) with detail lines and text notes in a drafting/detail view - for drafted schedules such as rebar, anchor or hold-down tables on typical-detail sheets. origin is the top-left corner in view model coordinates (wire unit: mm on metric, decimal feet on imperial projects; unit strings like 2'-6\" accepted); column widths and row heights are paper mm (model = paper x scale, default the view scale). Cells may merge with rowSpan/colSpan: rules are not drawn inside merged cells. The outer border and rules listed in heavyRows (top rule of that row index) / heavyCols (left rule of that column) use borderStyle (default PEN5), other rules ruleStyle (default PEN1). Cell text is wrapped to the cell width minus padding, aligned per cell (default Center) and centred vertically by an estimate of the wrapped line count. Optional title is centred above the table. " +
       'Example: {"origin":{"x":0,"y":0},"columns":[20,30,30],"rows":[8,6,6],"heavyRows":[1],"cells":[{"row":0,"col":0,"colSpan":3,"text":"HOLD-DOWN SCHEDULE"},{"row":1,"col":0,"text":"MARK"},{"row":1,"col":1,"text":"MODEL"}]}. ' +
       "Returns viewId, scale, model size, created counts, lineIds, textNoteIds and per-item failures.",
     draftedTableShape,

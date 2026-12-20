@@ -75,6 +75,12 @@ namespace RevitMCPCommandSet.Services.Modify
             public XYZ Origin = XYZ.Zero;
             public List<GridLine> Grids = new List<GridLine>();
             public string WallMode = "run";
+            // Inputs and reported distances follow the wire unit; the snapping maths stays in mm.
+            public WireUnits Units;
+
+            /// <summary>An internal mm value in the wire unit, rounded to the given mm decimals (6 decimals for feet).</summary>
+            public double Out(double mm, int mmDecimals) =>
+                Units.IsImperial ? Math.Round(mm / MmPerFoot, 6) : Math.Round(mm, mmDecimals);
         }
 
         protected override AIResult<object> Run(UIDocument uiDoc, JObject parameters)
@@ -167,15 +173,15 @@ namespace RevitMCPCommandSet.Services.Modify
                     ["count"] = group.Count(),
                     [dryRun ? "wouldMove" : "moved"] = dryRun ? moving.Count : (applied.TryGetValue(group.Key, out var n) ? n : 0),
                     ["alreadyAligned"] = group.Count(p => p.Skip == null && !p.Moves && !p.AnyTooLarge && !p.AnyNoReference),
-                    ["maxShiftMm"] = moving.Count == 0 ? 0 : Math.Round(moving.Max(p => p.ShiftMm), 2),
-                    ["avgShiftMm"] = moving.Count == 0 ? 0 : Math.Round(moving.Average(p => p.ShiftMm), 2),
+                    [settings.Units.Key("maxShiftMm")] = moving.Count == 0 ? 0 : settings.Out(moving.Max(p => p.ShiftMm), 2),
+                    [settings.Units.Key("avgShiftMm")] = moving.Count == 0 ? 0 : settings.Out(moving.Average(p => p.ShiftMm), 2),
                     ["tooLarge"] = group.Count(p => p.AnyTooLarge),
                     ["noGridOnSomeAxis"] = group.Count(p => p.Skip == null && p.AnyNoReference),
                     ["skipped"] = group.Count(p => p.Skip != null),
-                    ["samples"] = new JArray(moving.OrderByDescending(p => p.ShiftMm).Take(SampleSize).Select(Describe))
+                    ["samples"] = new JArray(moving.OrderByDescending(p => p.ShiftMm).Take(SampleSize).Select(p => Describe(settings, p)))
                 };
                 var tooLarge = group.Where(p => p.AnyTooLarge).Take(SampleSize).ToList();
-                if (tooLarge.Count > 0) entry["tooLargeSamples"] = new JArray(tooLarge.Select(Describe));
+                if (tooLarge.Count > 0) entry["tooLargeSamples"] = new JArray(tooLarge.Select(p => Describe(settings, p)));
                 var skipped = group.Where(p => p.Skip != null).Take(SampleSize).ToList();
                 if (skipped.Count > 0)
                     entry["skippedSamples"] = new JArray(skipped.Select(p => new JObject { ["elementId"] = p.Element.Id.GetValue(), ["reason"] = p.Skip }));
@@ -188,8 +194,8 @@ namespace RevitMCPCommandSet.Services.Modify
                 ["dryRun"] = dryRun,
                 ["axes"] = settings.Global ? "global" : "grid",
                 ["wallMode"] = settings.WallMode,
-                ["stepMm"] = settings.Step * MmPerFoot,
-                ["maxShiftMm"] = settings.MaxShift * MmPerFoot,
+                [settings.Units.Key("stepMm")] = settings.Units.IsImperial ? settings.Step : settings.Step * MmPerFoot,
+                [settings.Units.Key("maxShiftMm")] = settings.Units.IsImperial ? settings.MaxShift : settings.MaxShift * MmPerFoot,
                 ["matched"] = plans.Count,
                 [dryRun ? "wouldMove" : "moved"] = dryRun ? totalMoving : applied.Values.Sum(),
                 ["tooLarge"] = plans.Count(p => p.AnyTooLarge),
@@ -198,9 +204,12 @@ namespace RevitMCPCommandSet.Services.Modify
             if (!dryRun && lineMoveMode > 0) response["lineEndsReshaped"] = lineMoveMode;
             if (failed.Count > 0) response["failed"] = JArray.FromObject(failed.Take(50));
             if (warnings.Count > 0) response["warnings"] = new JArray(warnings.Distinct().Take(30));
+            if (settings.Units.IsImperial) response["units"] = "ft";
 
+            var stepText = settings.Units.IsImperial ? $"{settings.Step:0.######} ft" : $"{settings.Step * MmPerFoot} mm";
+            var maxShiftText = settings.Units.IsImperial ? $"{settings.MaxShift:0.######} ft" : $"{settings.MaxShift * MmPerFoot} mm";
             var message = dryRun
-                ? $"Dry run: {totalMoving} of {plans.Count} element(s) would move (step {settings.Step * MmPerFoot} mm, max shift {settings.MaxShift * MmPerFoot} mm); {plans.Count(p => p.AnyTooLarge)} have larger offsets that are not snapped. Pass dryRun:false to apply."
+                ? $"Dry run: {totalMoving} of {plans.Count} element(s) would move (step {stepText}, max shift {maxShiftText}); {plans.Count(p => p.AnyTooLarge)} have larger offsets that are not snapped. Pass dryRun:false to apply."
                 : $"Moved {applied.Values.Sum()} of {plans.Count} element(s); {failed.Count} failed; {plans.Count(p => p.AnyTooLarge)} have offsets larger than maxShiftMm (not snapped on that axis).";
             return Ok(message, response);
         }
@@ -209,12 +218,17 @@ namespace RevitMCPCommandSet.Services.Modify
 
         private static Settings ReadSettings(Document doc, JObject parameters, List<string> warnings)
         {
+            // stepMm / maxShiftMm / maxGridDistanceMm are in the wire unit; defaults and clamps are mm.
+            var units = WireUnits.Resolve(doc);
+            double ReadMm(string key, double defaultMm) =>
+                parameters.Value<double?>(key) is double value ? units.ToInternal(value) * MmPerFoot : defaultMm;
             var settings = new Settings
             {
                 Global = string.Equals(parameters.Value<string>("axes")?.Trim(), "global", StringComparison.OrdinalIgnoreCase),
-                Step = Clamp(parameters.Value<double?>("stepMm") ?? 50, 0.1, 10000) / MmPerFoot,
-                MaxShift = Clamp(parameters.Value<double?>("maxShiftMm") ?? 30, 0, 10000) / MmPerFoot,
-                Reach = Clamp(parameters.Value<double?>("maxGridDistanceMm") ?? 5000, 1, 1000000) / MmPerFoot
+                Step = Clamp(ReadMm("stepMm", 50), 0.1, 10000) / MmPerFoot,
+                MaxShift = Clamp(ReadMm("maxShiftMm", 30), 0, 10000) / MmPerFoot,
+                Reach = Clamp(ReadMm("maxGridDistanceMm", 5000), 1, 1000000) / MmPerFoot,
+                Units = units
             };
 
             var wallMode = parameters.Value<string>("wallMode")?.Trim();
@@ -485,21 +499,22 @@ namespace RevitMCPCommandSet.Services.Modify
         private static void Count(Dictionary<string, int> counts, string key) =>
             counts[key] = (counts.TryGetValue(key, out var n) ? n : 0) + 1;
 
-        private static JObject Describe(Plan plan)
+        private static JObject Describe(Settings settings, Plan plan)
         {
+            var units = settings.Units;
             var entry = new JObject
             {
                 ["elementId"] = plan.Element.Id.GetValue(),
-                ["shiftMm"] = Math.Round(plan.ShiftMm, 2),
+                [units.Key("shiftMm")] = settings.Out(plan.ShiftMm, 2),
                 ["axes"] = new JArray(plan.Axes.Select(a => a.NoReference
                     ? new JObject { ["axis"] = a.Axis, ["grid"] = null }
                     : new JObject
                     {
                         ["axis"] = a.Axis,
                         ["grid"] = a.Grid,
-                        ["offsetMm"] = a.OffsetMm,
-                        ["snappedMm"] = a.SnappedMm,
-                        ["deltaMm"] = a.TooLarge ? (JToken)"too large" : a.DeltaMm
+                        [units.Key("offsetMm")] = settings.Out(a.OffsetMm, 2),
+                        [units.Key("snappedMm")] = settings.Out(a.SnappedMm, 2),
+                        [units.Key("deltaMm")] = a.TooLarge ? (JToken)"too large" : settings.Out(a.DeltaMm, 3)
                     }))
             };
             if (plan.RunSize > 0) entry["runWalls"] = plan.RunSize;

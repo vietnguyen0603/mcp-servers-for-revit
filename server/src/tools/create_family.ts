@@ -3,46 +3,46 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { sendDocumentationCommand } from "../utils/documentationSchemas.js";
 
 const parameterName = z.string().min(1).max(64);
-const lengthMm = z.number().positive().max(500000);
+const lengthWire = z.number().positive().max(500000);
 
 const typeItem = z
   .object({
     name: z.string().min(1).max(256).describe("Type name, e.g. 'SGBR-01 1500x2800 L78000'"),
-    width: lengthMm.optional().describe("Rectangular: Width in mm"),
-    length: lengthMm.optional().describe("Rectangular: Length in mm"),
-    diameter: lengthMm.optional().describe("Circular: Diameter in mm"),
-    depth: lengthMm.optional().describe("Depth (pile length) in mm; ignored when depth is an instance parameter"),
+    width: lengthWire.optional().describe("Rectangular: Width (wire unit)"),
+    length: lengthWire.optional().describe("Rectangular: Length (wire unit)"),
+    diameter: lengthWire.optional().describe("Circular: Diameter (wire unit)"),
+    depth: lengthWire.optional().describe("Depth (pile length, wire unit); ignored when depth is an instance parameter"),
     parameters: z
       .record(z.string().min(1).max(64), z.number().min(0).max(500000))
       .optional()
-      .describe("Column/framing: section sizes in mm by key (d, bf, tw, tf, B, H, ...) or by parameter name, e.g. {d:900, bf:350}"),
+      .describe("Column/framing: section sizes (wire unit) by key (d, bf, tw, tf, B, H, ...) or by parameter name, e.g. {d:900, bf:350}"),
   })
   .strict();
 
-const sectionMm = z.number().positive().max(20000);
+const sectionWire = z.number().positive().max(20000);
 
 const section = z
   .object({
-    d: sectionMm.optional().describe("I / cruciform: overall depth of the (first) I"),
-    bf: sectionMm.optional().describe("I / cruciform: flange width"),
-    tw: sectionMm.optional().describe("I / cruciform / box: web thickness"),
-    tf: sectionMm.optional().describe("I / cruciform / box: flange thickness"),
-    d2: sectionMm.optional().describe("Cruciform: depth of the second (crossing) I, default d"),
-    bf2: sectionMm.optional().describe("Cruciform: flange width of the second I, default bf"),
-    tw2: sectionMm.optional().describe("Cruciform: web thickness of the second I, default tw"),
-    tf2: sectionMm.optional().describe("Cruciform: flange thickness of the second I, default tf"),
-    B: sectionMm.optional().describe("Box: overall width (= flange plate width)"),
-    H: sectionMm.optional().describe("Box: overall depth"),
+    d: sectionWire.optional().describe("I / cruciform: overall depth of the (first) I"),
+    bf: sectionWire.optional().describe("I / cruciform: flange width"),
+    tw: sectionWire.optional().describe("I / cruciform / box: web thickness"),
+    tf: sectionWire.optional().describe("I / cruciform / box: flange thickness"),
+    d2: sectionWire.optional().describe("Cruciform: depth of the second (crossing) I, default d"),
+    bf2: sectionWire.optional().describe("Cruciform: flange width of the second I, default bf"),
+    tw2: sectionWire.optional().describe("Cruciform: web thickness of the second I, default tw"),
+    tf2: sectionWire.optional().describe("Cruciform: flange thickness of the second I, default tf"),
+    B: sectionWire.optional().describe("Box: overall width (= flange plate width)"),
+    H: sectionWire.optional().describe("Box: overall depth"),
     overhang: z
       .number()
       .min(0)
       .max(20000)
       .optional()
       .describe("Box: flange overhang beyond the outer face of each web (default 0 = closed box)"),
-    b: sectionMm.optional().describe("Rect: width"),
-    h: sectionMm.optional().describe("Rect: depth"),
-    D: sectionMm.optional().describe("Circle / pipe: outside diameter"),
-    t: sectionMm.optional().describe("Pipe: wall thickness"),
+    b: sectionWire.optional().describe("Rect: width"),
+    h: sectionWire.optional().describe("Rect: depth"),
+    D: sectionWire.optional().describe("Circle / pipe: outside diameter"),
+    t: sectionWire.optional().describe("Pipe: wall thickness"),
   })
   .strict();
 
@@ -70,7 +70,7 @@ export function normalizeSectionShape(shape: string | undefined): string | null 
 
 const fmt = (x: number) => String(Math.round(x * 1000) / 1000);
 
-/** Mirrors SectionProfile.Validate in the add-in (mm). */
+/** Mirrors SectionProfile.Validate in the add-in (wire unit). */
 export function validateSection(shape: string, values: Record<string, number>, points?: number[][]): string | null {
   if (shape === "polygon") {
     if (!points || points.length < 3) return "A polygon section needs at least 3 points.";
@@ -148,7 +148,7 @@ export const createFamilySchema = {
   section: section
     .optional()
     .describe(
-      "Column/framing section sizes in mm; they become type parameters named after the keys unless renamed in parameterNames. " +
+      "Column/framing section sizes (wire unit); they become type parameters named after the keys unless renamed in parameterNames. " +
         "I: d, bf, tw, tf. Cruciform: d, bf, tw, tf + optional second I d2, bf2, tw2, tf2 (crossing; its flanges must clear the first I's flanges). " +
         "Box: B, H, tw, tf, overhang. Rect: b, h. Circle: D. Pipe: D, t"
     ),
@@ -158,7 +158,7 @@ export const createFamilySchema = {
     .max(200)
     .optional()
     .describe(
-      "Polygon outline [[u,v],...] in mm. Column: plan x,y about the insertion point; framing: [across, up] about the placement line on the Ref. Level. Polygon families are never parametric"
+      "Polygon outline [[u,v],...] (wire unit). Column: plan x,y about the insertion point; framing: [across, up] about the placement line on the Ref. Level. Polygon families are never parametric"
     ),
   parametric: z
     .boolean()
@@ -192,10 +192,10 @@ export const createFamilySchema = {
     .enum(["down", "up"])
     .optional()
     .describe("Extrusion direction from the insertion point (default down for foundation - the origin is the pile top - up for generic model)"),
-  width: lengthMm.optional().describe("Default Width mm (rectangular, default 1200)"),
-  length: lengthMm.optional().describe("Default Length mm (rectangular, default 2800)"),
-  diameter: lengthMm.optional().describe("Default Diameter mm (circular, default 1000)"),
-  depth: lengthMm.optional().describe("Default Depth mm (default 10000)"),
+  width: lengthWire.optional().describe("Default Width (wire unit; rectangular, default 1200)"),
+  length: lengthWire.optional().describe("Default Length (wire unit; rectangular, default 2800)"),
+  diameter: lengthWire.optional().describe("Default Diameter (wire unit; circular, default 1000)"),
+  depth: lengthWire.optional().describe("Default Depth (wire unit; default 10000)"),
   instanceDepth: z
     .boolean()
     .optional()
@@ -282,7 +282,7 @@ export function registerCreateFamilyTool(server: McpServer) {
       "kind:'column' / 'framing' builds steel or concrete members with standard or built-up sections (I, box girder with optional flange overhang, cruciform of two welded I, rect, circle, pipe, polygon): " +
       "section sizes are labelled type parameters (one family, many sizes; set them via types[].parameters or create_family_type), the ends follow the column levels / beam length, " +
       "Structural Material is associated and a section area parameter (formula) is added; parametric:false gives fixed geometry (one family per size). " +
-      "The .rfa is saved to saveFolder (default %APPDATA%\\revit-mcp\\families) for reuse via load_family. Existing family with the same name is reused unless overwrite:true. All lengths mm.",
+      "The .rfa is saved to saveFolder (default %APPDATA%\\revit-mcp\\families) for reuse via load_family. Existing family with the same name is reused unless overwrite:true. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial).",
     createFamilySchema,
     async (args) => {
       const error = validateCreateFamily(args as CreateFamilyArgs);

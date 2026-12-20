@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { signedIdSchema } from "../utils/idInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
 
@@ -16,8 +17,7 @@ export function registerTagAllRoomsTool(server: McpServer) {
         .string()
         .optional()
         .describe("The ID of the specific room tag family type to use. If not provided, the default room tag type will be used"),
-      roomIds: z
-        .array(z.number())
+      roomIds: z.array(signedIdSchema)
         .optional()
         .describe("Optional array of specific room element IDs to tag. If not provided, all rooms in the current view will be tagged"),
     },

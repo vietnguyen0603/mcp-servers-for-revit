@@ -46,7 +46,8 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
                 return Fail("'tagTypeId' does not refer to a rebar tag type.");
 
             var addLeader = parameters.Value<bool?>("addLeader") ?? false;
-            var offset = DocumentationUtils.ReadPointMm(parameters["offsetMm"]) ?? XYZ.Zero;
+            // Model-space offset: wire unit (mm metric, decimal feet imperial).
+            var offset = WireUnits.Resolve(doc).ReadPoint(parameters["offsetMm"]) ?? XYZ.Zero;
             var items = new JArray(rebars.Select(r => r.Id.GetValue()));
 
             var results = DocumentationUtils.RunBatch(doc, "MCP: Tag Rebar", items, token =>
@@ -91,10 +92,12 @@ namespace RevitMCPCommandSet.Services.AnnotationComponents
             var direction = DimensionDirection(rebars[0], view, normal);
 
             var center = Center(rebars, view);
-            var offset = DocumentationUtils.ReadPointMm(parameters["offsetMm"]) ?? XYZ.Zero;
-            var origin = DocumentationUtils.ReadPointMm(parameters["dimensionLinePoint"]) ?? center + offset;
+            // Model-space points/offsets: wire unit (mm metric, decimal feet imperial).
+            var units = WireUnits.Resolve(doc);
+            var offset = units.ReadPoint(parameters["offsetMm"]) ?? XYZ.Zero;
+            var origin = units.ReadPoint(parameters["dimensionLinePoint"]) ?? center + offset;
             var tagOffset = DocumentationUtils.MmToFeet(DefaultTagOffsetPaperMm * Math.Max(1, view.Scale));
-            var tagHead = DocumentationUtils.ReadPointMm(parameters["tagHeadPoint"])
+            var tagHead = units.ReadPoint(parameters["tagHeadPoint"])
                           ?? origin + normal.CrossProduct(direction).Normalize() * tagOffset;
 
             var options = new MultiReferenceAnnotationOptions(type)

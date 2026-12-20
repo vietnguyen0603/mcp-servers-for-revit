@@ -155,7 +155,7 @@ namespace RevitMCPCommandSet.Services.Framing
             }
 
             request.Offset = units.ToInternal(spec.Value<double?>("offsetMm") ?? 0);
-            request.Range = units.ToInternal(spec.Value<double?>("searchRangeMm") ?? 5000);
+            request.Range = spec.Value<double?>("searchRangeMm") is double range ? units.ToInternal(range) : DocumentationUtils.MmToFeet(5000);
             return request;
         }
 

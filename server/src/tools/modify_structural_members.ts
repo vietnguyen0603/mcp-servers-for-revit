@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wireLengthSchema } from "../utils/lengthInput.js";
 import { levelRefSchema, markSchema, typeRefShape } from "../utils/framingSchemas.js";
 import { structuralMemberFilterSchema } from "./summarize_structural_members.js";
 
@@ -12,14 +13,14 @@ const changesSchema = z
       .optional()
       .describe("Framing only (headers/lintels are usually 'other')"),
     referenceLevel: levelRefSchema.optional().describe("Framing: new reference level"),
-    startOffset: z.number().finite().optional().describe("Framing: start level offset in mm"),
-    endOffset: z.number().finite().optional().describe("Framing: end level offset in mm (default startOffset when startOffset is given)"),
+    startOffset: wireLengthSchema.optional().describe("Framing: start level offset (wire unit)"),
+    endOffset: wireLengthSchema.optional().describe("Framing: end level offset (wire unit; default startOffset when startOffset is given)"),
     zJustification: z.enum(["top", "center", "bottom", "origin"]).optional().describe("Framing"),
     yJustification: z.enum(["left", "center", "right", "origin"]).optional().describe("Framing"),
     baseLevel: levelRefSchema.optional().describe("Columns: base level"),
-    baseOffset: z.number().finite().optional().describe("Columns: base offset in mm"),
+    baseOffset: wireLengthSchema.optional().describe("Columns: base offset (wire unit)"),
     topLevel: levelRefSchema.optional().describe("Columns: top level"),
-    topOffset: z.number().finite().optional().describe("Columns: top offset in mm"),
+    topOffset: wireLengthSchema.optional().describe("Columns: top offset (wire unit)"),
     mark: markSchema.optional(),
     comments: z.string().max(1024).optional(),
   })
@@ -31,9 +32,9 @@ export function registerModifyStructuralMembersTool(server: McpServer) {
   server.tool(
     "modify_structural_members",
     "Edit structural framing and columns that are already placed, selected by filter (elementIds, category, comments, marks, familyName/typeName, level), in one undo step: swap the type (typeId or familyName + typeName, same category), set structural usage (girder/joist/purlin/horizontalBracing/other), " +
-      "beam start/end offsets, z/y justification and reference level, column base/top level and offsets (mm), and mark/comments. " +
+      "beam start/end offsets, z/y justification and reference level, column base/top level and offsets, and mark/comments. " +
       "Changes that do not apply to a member's category (e.g. topOffset on a beam, structuralUsage on a column) are reported as skipped, so framing and columns can share one call. " +
-      "Use dryRun: true to list the matched members first; summarize_structural_members checks the result. Each member reports what changed and any warnings; failed members do not stop the others.",
+      "Use dryRun: true to list the matched members first; summarize_structural_members checks the result. Each member reports what changed and any warnings; failed members do not stop the others. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted).",
     {
       filter: structuralMemberFilterSchema,
       set: changesSchema.describe("Changes to apply to every matched member"),

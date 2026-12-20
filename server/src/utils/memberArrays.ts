@@ -133,12 +133,12 @@ export interface MemberLayout {
   includeEnd?: boolean;
 }
 
-/** Distances (mm, along the layout direction) of the members from the base line. */
+/** Distances (wire unit, along the layout direction) of the members from the base line. */
 export function layoutPositions(total: number, layout: MemberLayout): number[] {
   const first = layout.firstOffset ?? 0;
   const last = layout.lastOffset ?? 0;
   const span = total - first - last;
-  if (span < -1e-6) throw new Error(`firstOffset + lastOffset (${first + last} mm) exceed the layout depth ${round(total)} mm`);
+  if (span < -1e-6) throw new Error(`firstOffset + lastOffset (${first + last}) exceed the layout depth ${round(total)}`);
   const modes = [layout.spacing, layout.count, layout.maxSpacing].filter((v) => v !== undefined).length;
   if (modes !== 1) throw new Error("give exactly one of spacing, count or maxSpacing");
 
@@ -184,7 +184,7 @@ function onBoundary(p: Xy, polygon: Xy[], tolerance: number): boolean {
   return false;
 }
 
-/** Parameter intervals [t0, t1] of segment a -> b (plan) inside the polygon; pieces on its edges (0.5 mm) count as inside. */
+/** Parameter intervals [t0, t1] of segment a -> b (plan) inside the polygon; pieces on its edges (tolerance) count as inside. */
 export function clipToPolygon(a: Xy, b: Xy, polygon: Xy[]): Array<[number, number]> {
   const ts = [0, 1];
   const d = { x: b.x - a.x, y: b.y - a.y };
@@ -222,7 +222,7 @@ export interface GeneratedMember {
   endOffset: number;
   /** Cross-section rotation that lays the section in the slope plane (degrees). */
   slopeRotationDeg: number;
-  /** Distance from the base line along the layout (mm). */
+  /** Distance from the base line along the layout (wire unit). */
   position: number;
 }
 

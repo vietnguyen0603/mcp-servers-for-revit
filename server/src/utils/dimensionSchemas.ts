@@ -15,7 +15,7 @@ const textFields = {
   position: point3LengthSchema
     .optional()
     .describe(
-      "Move the value text to this point (mm, view model coordinates, projected onto the view plane like other points), e.g. to pull a crowded value outside the extension lines"
+      "Move the value text to this point (wire unit, view model coordinates, projected onto the view plane like other points), e.g. to pull a crowded value outside the extension lines"
     ),
   leader: z
     .boolean()

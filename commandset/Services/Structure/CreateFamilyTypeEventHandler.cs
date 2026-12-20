@@ -21,12 +21,16 @@ namespace RevitMCPCommandSet.Services.Structure
             var doc = uiDoc.Document;
             var items = DocumentationUtils.RequireArray(parameters, "types");
             var strict = parameters.Value<bool?>("strict") ?? true;
-            var results = DocumentationUtils.RunBatch(doc, "MCP: Create Family Types", items, item => Create(doc, (JObject)item, strict));
-            return Ok($"Created or updated {results.Count(r => r.Value<bool>("success"))} of {results.Count} types.",
-                DocumentationUtils.Summarize(results));
+            // Numeric length values and 'thickness' follow the wire unit (mm metric, decimal feet imperial).
+            var units = WireUnits.Resolve(doc);
+            var results = DocumentationUtils.RunBatch(doc, "MCP: Create Family Types", items, item => Create(doc, units, (JObject)item, strict));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (units.IsImperial)
+                summary["units"] = "ft";
+            return Ok($"Created or updated {results.Count(r => r.Value<bool>("success"))} of {results.Count} types.", summary);
         }
 
-        private static object Create(Document doc, JObject item, bool strictDefault)
+        private static object Create(Document doc, WireUnits units, JObject item, bool strictDefault)
         {
             var newName = item.Value<string>("newName");
             if (string.IsNullOrWhiteSpace(newName))
@@ -61,7 +65,7 @@ namespace RevitMCPCommandSet.Services.Structure
                 {
                     foreach (var property in values.Properties())
                     {
-                        var error = SetTypeParameter(type, property.Name, property.Value);
+                        var error = SetTypeParameter(units, type, property.Name, property.Value);
                         if (error == null) applied.Add(property.Name);
                         else warnings.Add(error);
                     }
@@ -70,7 +74,7 @@ namespace RevitMCPCommandSet.Services.Structure
                 var thickness = item.Value<double?>("thickness");
                 if (thickness.HasValue)
                 {
-                    SetThickness(type, thickness.Value);
+                    SetThickness(units, type, thickness.Value);
                     applied.Add("thickness");
                 }
             }
@@ -154,8 +158,8 @@ namespace RevitMCPCommandSet.Services.Structure
                 .FirstOrDefault(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
         }
 
-        /// <summary>Numbers on length parameters are millimetres; strings use Revit's display format (e.g. "2'-0\"").</summary>
-        private static string SetTypeParameter(ElementType type, string name, JToken value)
+        /// <summary>Numbers on length parameters are in the wire unit (mm or ft); strings use Revit's display format (e.g. "2'-0\"").</summary>
+        private static string SetTypeParameter(WireUnits units, ElementType type, string name, JToken value)
         {
             var parameter = type.LookupParameter(name);
             if (parameter == null)
@@ -166,7 +170,7 @@ namespace RevitMCPCommandSet.Services.Structure
             if (parameter.StorageType == StorageType.Double &&
                 (value.Type == JTokenType.Integer || value.Type == JTokenType.Float) && IsLength(parameter))
             {
-                return parameter.Set(value.Value<double>() / 304.8) ? null : $"Could not set '{name}'.";
+                return parameter.Set(units.ToInternal(value.Value<double>())) ? null : $"Could not set '{name}'.";
             }
 
             return DocumentationUtils.SetParameterValue(type, name, value);
@@ -181,20 +185,20 @@ namespace RevitMCPCommandSet.Services.Structure
 #endif
         }
 
-        /// <summary>Total thickness (mm) for walls/floors/roofs/ceilings: the core layer absorbs the change.</summary>
-        private static void SetThickness(ElementType type, double thicknessMm)
+        /// <summary>Total thickness (wire unit) for walls/floors/roofs/ceilings: the core layer absorbs the change.</summary>
+        private static void SetThickness(WireUnits units, ElementType type, double thickness)
         {
             if (!(type is HostObjAttributes host))
                 throw new ArgumentException("'thickness' applies to wall, floor, roof and ceiling types only.");
             var structure = host.GetCompoundStructure()
                             ?? throw new ArgumentException($"'{type.Name}' has no layered structure.");
-            var target = thicknessMm / 304.8;
+            var target = units.ToInternal(thickness);
             var core = structure.GetFirstCoreLayerIndex();
             if (core < 0) core = 0;
             var others = structure.GetWidth() - structure.GetLayerWidth(core);
             var coreWidth = target - others;
             if (coreWidth <= 0.001)
-                throw new ArgumentException($"Thickness {thicknessMm} mm is smaller than the non-core layers ({others * 304.8:0} mm).");
+                throw new ArgumentException($"Thickness {thickness} {units.WireUnit} is smaller than the non-core layers ({units.FromInternal(others):0.###} {units.WireUnit}).");
             structure.SetLayerWidth(core, coreWidth);
             host.SetCompoundStructure(structure);
         }

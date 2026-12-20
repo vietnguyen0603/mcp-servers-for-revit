@@ -23,7 +23,7 @@ export const joinPairSchema = z
       .min(1)
       .max(256)
       .optional()
-      .describe("Only cutting elements whose type name contains this text. With cutType on a same-category pair the cut order is enforced too (e.g. a 3000 mm pile cap cuts the 1000 mm raft)"),
+      .describe("Only cutting elements whose type name contains this text. With cutType on a same-category pair the cut order is enforced too (e.g. a pile cap type cuts the raft type)"),
   })
   .strict();
 

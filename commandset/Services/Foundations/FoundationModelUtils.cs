@@ -7,7 +7,8 @@ namespace RevitMCPCommandSet.Services.Foundations
     /// <summary>
     ///     Helpers shared by create_slabs and create_foundations: level lookup,
     ///     boundary loops, floor/foundation-slab types by thickness and slab
-    ///     creation across Revit versions. All wire lengths are millimetres.
+    ///     creation across Revit versions. Wire lengths follow the project wire
+    ///     unit (<see cref="WireUnits" />): mm on metric documents, decimal feet on imperial.
     /// </summary>
     internal static class FoundationModelUtils
     {
@@ -20,11 +21,25 @@ namespace RevitMCPCommandSet.Services.Foundations
             public Context(Document doc)
             {
                 Doc = doc;
+                Units = WireUnits.Resolve(doc);
                 Levels = new FilteredElementCollector(doc).OfClass(typeof(Level)).Cast<Level>()
                     .OrderBy(l => l.Elevation).ToList();
             }
 
             public Document Doc { get; }
+            public WireUnits Units { get; }
+
+            /// <summary>Wire length (mm or ft) to internal feet.</summary>
+            public double In(double wire) => Units.ToInternal(wire);
+
+            /// <summary>Internal feet to the wire unit (mm rounded to 0.1 as before; ft unrounded).</summary>
+            public double Out(double feet) => Units.IsImperial ? feet : ToMm(feet);
+
+            /// <summary>The wire unit label ("mm" or "ft") for messages.</summary>
+            public string U => Units.WireUnit;
+
+            /// <summary>Renames an "xxxMm" response key to "xxx" in ft mode.</summary>
+            public string Key(string key) => Units.Key(key);
             public List<Level> Levels { get; }
             public Dictionary<string, FamilySymbol> Symbols { get; } = new Dictionary<string, FamilySymbol>(StringComparer.OrdinalIgnoreCase);
             public Dictionary<string, FloorType> SlabTypes { get; } = new Dictionary<string, FloorType>(StringComparer.OrdinalIgnoreCase);
@@ -38,7 +53,7 @@ namespace RevitMCPCommandSet.Services.Foundations
         internal static double ToMm(double feet) => Math.Round(feet * Mm, 1);
 
         /// <summary>
-        ///     Level from a name (string), an element id or an elevation in mm (number).
+        ///     Level from a name (string), an element id or an elevation in the wire unit (number).
         ///     A number that is not a Level id is an elevation: the level within 1 mm, else the
         ///     nearest level; <paramref name="extraOffsetFeet" /> then holds the difference.
         /// </summary>
@@ -62,7 +77,7 @@ namespace RevitMCPCommandSet.Services.Foundations
             }
 
             if (token.Type != JTokenType.Integer && token.Type != JTokenType.Float)
-                throw new ArgumentException($"'{field}' must be a level name, level id or elevation in mm.");
+                throw new ArgumentException($"'{field}' must be a level name, level id or elevation in {ctx.U}.");
 
             var value = token.Value<double>();
             if (token.Type == JTokenType.Integer && value > 0)
@@ -71,13 +86,13 @@ namespace RevitMCPCommandSet.Services.Foundations
                 if (byId != null) return byId;
             }
 
-            var elevation = ToFeet(value);
+            var elevation = ctx.In(value);
             var exact = ctx.Levels.FirstOrDefault(l => Math.Abs(l.Elevation - elevation) < LevelTolerance);
             if (exact != null) return exact;
 
             var nearest = ctx.Levels.OrderBy(l => Math.Abs(l.Elevation - elevation)).First();
             extraOffsetFeet = elevation - nearest.Elevation;
-            warnings.Add($"No level at elevation {value} mm; used '{nearest.Name}' with an extra offset of {ToMm(extraOffsetFeet)} mm.");
+            warnings.Add($"No level at elevation {value} {ctx.U}; used '{nearest.Name}' with an extra offset of {ctx.Out(extraOffsetFeet)} {ctx.U}.");
             return nearest;
         }
 
@@ -89,24 +104,24 @@ namespace RevitMCPCommandSet.Services.Foundations
             return ctx.Levels.LastOrDefault(l => l.Elevation <= elevationFeet + LevelTolerance) ?? ctx.Levels.First();
         }
 
-        internal static XYZ ReadXY(JToken token, double z, string field)
+        internal static XYZ ReadXY(Context ctx, JToken token, double z, string field)
         {
             var x = token?.Value<double?>("x");
             var y = token?.Value<double?>("y");
             if (x == null || y == null)
-                throw new ArgumentException($"'{field}' needs numeric x and y (mm).");
-            return new XYZ(ToFeet(x.Value), ToFeet(y.Value), z);
+                throw new ArgumentException($"'{field}' needs numeric x and y ({ctx.U}).");
+            return new XYZ(ctx.In(x.Value), ctx.In(y.Value), z);
         }
 
         /// <summary>Closed loop from points (closing segment added; repeated points dropped).</summary>
-        internal static CurveLoop LoopFromPoints(JArray points, double z, string field)
+        internal static CurveLoop LoopFromPoints(Context ctx, JArray points, double z, string field)
         {
             if (points == null || points.Count < 3)
                 throw new ArgumentException($"'{field}' needs at least 3 points.");
             var list = new List<XYZ>();
             foreach (var token in points)
             {
-                var p = ReadXY(token, z, field);
+                var p = ReadXY(ctx, token, z, field);
                 if (list.Count == 0 || list[list.Count - 1].DistanceTo(p) > LevelTolerance)
                     list.Add(p);
             }
@@ -122,7 +137,7 @@ namespace RevitMCPCommandSet.Services.Foundations
         }
 
         /// <summary>Closed loop from {start, end, mid?} segments (mid makes an arc); ends must meet within 1 mm.</summary>
-        internal static CurveLoop LoopFromSegments(JArray segments, double z, string field)
+        internal static CurveLoop LoopFromSegments(Context ctx, JArray segments, double z, string field)
         {
             if (segments == null || segments.Count < 2)
                 throw new ArgumentException($"'{field}' needs at least 2 segments.");
@@ -131,8 +146,8 @@ namespace RevitMCPCommandSet.Services.Foundations
             for (var i = 0; i < segments.Count; i++)
             {
                 var segment = segments[i];
-                var start = ReadXY(segment["start"], z, $"{field}[{i}].start");
-                var end = ReadXY(segment["end"], z, $"{field}[{i}].end");
+                var start = ReadXY(ctx, segment["start"], z, $"{field}[{i}].start");
+                var end = ReadXY(ctx, segment["end"], z, $"{field}[{i}].end");
                 if (previous != null)
                 {
                     if (previous.DistanceTo(start) > LevelTolerance)
@@ -148,7 +163,7 @@ namespace RevitMCPCommandSet.Services.Foundations
                 }
 
                 Curve curve = segment["mid"] is JObject mid && mid.HasValues
-                    ? (Curve)Arc.Create(start, end, ReadXY(mid, z, $"{field}[{i}].mid"))
+                    ? (Curve)Arc.Create(start, end, ReadXY(ctx, mid, z, $"{field}[{i}].mid"))
                     : Line.CreateBound(start, end);
                 loop.Append(curve);
                 previous = end;
@@ -156,20 +171,20 @@ namespace RevitMCPCommandSet.Services.Foundations
             return loop;
         }
 
-        internal static CurveLoop ReadOuterLoop(JObject item, double z)
+        internal static CurveLoop ReadOuterLoop(Context ctx, JObject item, double z)
         {
             if (item["boundarySegments"] is JArray segments && segments.Count > 0)
-                return LoopFromSegments(segments, z, "boundarySegments");
-            return LoopFromPoints(item["boundary"] as JArray, z, "boundary");
+                return LoopFromSegments(ctx, segments, z, "boundarySegments");
+            return LoopFromPoints(ctx, item["boundary"] as JArray, z, "boundary");
         }
 
-        internal static List<CurveLoop> ReadOpenings(JObject item, double z)
+        internal static List<CurveLoop> ReadOpenings(Context ctx, JObject item, double z)
         {
             var loops = new List<CurveLoop>();
             if (item["openings"] is JArray openings)
             {
                 for (var i = 0; i < openings.Count; i++)
-                    loops.Add(LoopFromPoints(openings[i] as JArray, z, $"openings[{i}]"));
+                    loops.Add(LoopFromPoints(ctx, openings[i] as JArray, z, $"openings[{i}]"));
             }
             return loops;
         }
@@ -364,7 +379,7 @@ namespace RevitMCPCommandSet.Services.Foundations
             else if (thickness.HasValue)
             {
                 if (thickness.Value <= 0)
-                    throw new ArgumentException("'thickness' must be positive (mm).");
+                    throw new ArgumentException($"'thickness' must be positive ({ctx.U}).");
                 return SlabTypeForThickness(ctx, thickness.Value, foundation);
             }
             else
@@ -380,15 +395,15 @@ namespace RevitMCPCommandSet.Services.Foundations
                            ?? SlabTypes(doc, false).FirstOrDefault()
                            ?? throw new ArgumentException("The project has no floor type.");
                 }
-                warnings.Add($"No type given; used '{type.Name}' ({TypeThicknessMm(type)} mm).");
+                warnings.Add($"No type given; used '{type.Name}' ({ctx.Out(TypeThicknessFeet(type))} {ctx.U}).");
             }
 
             if (type.IsFoundationSlab != foundation)
                 warnings.Add(foundation
                     ? $"Type '{type.Name}' is not a foundation slab type; a regular floor was created."
                     : $"Type '{type.Name}' is a foundation slab type; the element is a structural foundation.");
-            if (thickness.HasValue && Math.Abs(TypeThicknessMm(type) - thickness.Value) > 0.5)
-                warnings.Add($"thickness {thickness} mm ignored; type '{type.Name}' is {TypeThicknessMm(type)} mm.");
+            if (thickness.HasValue && Math.Abs(TypeThicknessFeet(type) - ctx.In(thickness.Value)) > ToFeet(0.5))
+                warnings.Add($"thickness {thickness} {ctx.U} ignored; type '{type.Name}' is {ctx.Out(TypeThicknessFeet(type))} {ctx.U}.");
             return type;
         }
 
@@ -398,10 +413,12 @@ namespace RevitMCPCommandSet.Services.Foundations
                 .Where(t => t.IsFoundationSlab == foundation);
         }
 
-        private static FloorType SlabTypeForThickness(Context ctx, double thicknessMm, bool foundation)
+        private static FloorType SlabTypeForThickness(Context ctx, double thicknessWire, bool foundation)
         {
-            var name = (foundation ? "Foundation Slab " : "Slab ") +
-                       thicknessMm.ToString("0.#", CultureInfo.InvariantCulture) + "mm";
+            // Metric names stay "Slab 200mm"; imperial documents get inch names ("Slab 6\"").
+            var name = (foundation ? "Foundation Slab " : "Slab ") + (ctx.Units.IsImperial
+                ? (thicknessWire * 12).ToString("0.###", CultureInfo.InvariantCulture) + "\""
+                : thicknessWire.ToString("0.#", CultureInfo.InvariantCulture) + "mm");
             if (ctx.SlabTypes.TryGetValue(name, out var cached) && cached.IsValidObject)
                 return cached;
 
@@ -427,9 +444,9 @@ namespace RevitMCPCommandSet.Services.Foundations
             var structure = created.GetCompoundStructure();
             var core = Math.Max(structure.GetFirstCoreLayerIndex(), 0);
             var others = structure.GetWidth() - structure.GetLayerWidth(core);
-            var target = ToFeet(thicknessMm);
+            var target = ctx.In(thicknessWire);
             if (target - others <= 0.001)
-                throw new ArgumentException($"Thickness {thicknessMm} mm is smaller than the non-core layers of '{source.Name}' ({ToMm(others)} mm).");
+                throw new ArgumentException($"Thickness {thicknessWire} {ctx.U} is smaller than the non-core layers of '{source.Name}' ({ctx.Out(others)} {ctx.U}).");
             structure.SetLayerWidth(core, target - others);
             created.SetCompoundStructure(structure);
             ctx.SlabTypes[name] = created;

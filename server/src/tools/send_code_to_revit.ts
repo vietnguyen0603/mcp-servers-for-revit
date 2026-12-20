@@ -14,7 +14,7 @@ export const sendCodeToRevitShape = {
   code: z
     .string()
     .describe(
-      "The C# code to execute in Revit. This code will be inserted into the Execute method of a template with access to Document and parameters."
+      "C# method body run as `static object Execute(Document document, object[] parameters)`: the document variable is `document` (not doc/Document); usings System, System.Linq, System.Collections.Generic, Autodesk.Revit.DB, Autodesk.Revit.UI; return a value."
     ),
   parameters: z
     .array(z.string())
@@ -37,7 +37,7 @@ export const sendCodeToRevitShape = {
 export function registerSendCodeToRevitTool(server: McpServer) {
   server.tool(
     "send_code_to_revit",
-    "Send C# code to Revit for execution. The code will be inserted into a template with access to the Revit Document and parameters. Your code should be written to work within the Execute method of the template. failurePolicy safe (default) swallows transaction warnings so a modal dialog cannot stall the server; dryRun rolls the auto transaction back; outFile writes the full result to a file on the Revit machine.",
+    "Send C# code to Revit for execution. The code is the body of `static object Execute(Document document, object[] parameters)`; use `document`. The Revit API always uses internal decimal feet regardless of document units: convert with UnitUtils.ConvertToInternalUnits(value, UnitTypeId.Millimeters) (or UnitTypeId.Inches) and back with UnitUtils.ConvertFromInternalUnits (Revit 2020: DisplayUnitType.DUT_MILLIMETERS). failurePolicy safe (default) swallows transaction warnings so a modal dialog cannot stall the server; dryRun rolls the auto transaction back; outFile writes the full result to a file on the Revit machine.",
     sendCodeToRevitShape,
     async (args, extra) => {
       if (process.env.REVIT_MCP_ALLOW_RAW_CODE !== "1") {

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wireLengthSchema, wirePositiveLengthSchema } from "../utils/lengthInput.js";
 import { structuralMemberFilterSchema } from "./summarize_structural_members.js";
 
 export const attachEndSchema = z
@@ -25,13 +26,9 @@ export const attachEndSchema = z
       .enum(["cutColumn", "cutTarget", "none"])
       .default("cutColumn")
       .describe("Which element is cut where they overlap (default cutColumn, as in Revit's Attach Top/Base)"),
-    offsetMm: z.number().finite().min(-100000).max(100000).default(0).describe("Attachment offset in mm (positive = higher)"),
-    searchRangeMm: z
-      .number()
-      .positive()
-      .max(100000)
-      .default(5000)
-      .describe("How far beyond the column end auto search looks (default 5000 mm)"),
+    offsetMm: wireLengthSchema.default(0).describe("Attachment offset (wire unit; the Mm name is historical; positive = higher)"),
+    searchRangeMm: wirePositiveLengthSchema(100000).optional()
+      .describe("How far beyond the column end auto search looks (wire unit; default 5000 mm when omitted)"),
   })
   .strict();
 
@@ -52,7 +49,7 @@ export function registerAttachColumnsTool(server: McpServer) {
     "attach_columns",
     "Attach the top and/or base of placed structural columns to beams, floors, roofs (or any target Revit accepts: ceilings, levels, ...) like Revit's Attach Top/Base, or detach them. " +
       "targets 'auto' finds, per column, the nearest framing/floor/roof whose geometry is directly above the column top (below the base) within searchRangeMm; or pass element ids. " +
-      "justification (minimum/midpoint/maximum/tangent), cutStyle and offsetMm match the Revit options. An existing attachment at that end is replaced. " +
+      "justification (minimum/midpoint/maximum/tangent), cutStyle and offsetMm match the Revit options. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). An existing attachment at that end is replaced. " +
       "Each column reports the target used (or why none) and the action; dryRun: true lists the targets without changing anything. One undo step; failed columns do not stop the others.",
     attachColumnsShape,
     async (args) => {

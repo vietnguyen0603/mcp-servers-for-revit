@@ -12,11 +12,13 @@ import {
   xySchema,
 } from "../utils/framingSchemas.js";
 import { arrayMarks, generateMembers } from "../utils/memberArrays.js";
+import { withRevitConnection } from "../utils/ConnectionManager.js";
+import { getWireUnits } from "../utils/wireUnits.js";
 
 const xyzSchema = z.object({
-  x: z.number().finite().describe("X in mm"),
-  y: z.number().finite().describe("Y in mm"),
-  z: z.number().finite().optional().describe("Height above the level in mm (default 0)"),
+  x: z.number().finite().describe("X (wire unit)"),
+  y: z.number().finite().describe("Y (wire unit)"),
+  z: z.number().finite().optional().describe("Height above the level (wire unit; default 0)"),
 });
 
 const lineSchema = z
@@ -32,20 +34,20 @@ export const memberArrayItemSchema = z
       .optional()
       .describe("Second bounding line, e.g. the ridge; spacing is measured from baseLine towards it, perpendicular to baseLine in 3D (along the slope)"),
     direction: xyzSchema.optional().describe("Instead of farLine: layout direction vector (x, y, z)"),
-    distance: z.number().finite().positive().optional().describe("With direction: layout depth in mm along it"),
-    spacing: z.number().finite().positive().optional().describe("Fixed spacing in mm from the first member; remainder at the far end"),
+    distance: z.number().finite().positive().optional().describe("With direction: layout depth along it (wire unit)"),
+    spacing: z.number().finite().positive().optional().describe("Fixed spacing from the first member (wire unit); remainder at the far end"),
     count: z.number().int().min(1).max(2000).optional().describe("Fixed number of members, evenly spaced from first to last position"),
-    maxSpacing: z.number().finite().positive().optional().describe("Fewest evenly spaced members with spacing at most this (mm), both ends included"),
-    firstOffset: z.number().finite().min(0).optional().describe("Distance of the first member from baseLine in mm (default 0)"),
-    lastOffset: z.number().finite().min(0).optional().describe("Distance of the last position from the far line / distance end in mm (default 0)"),
+    maxSpacing: z.number().finite().positive().optional().describe("Fewest evenly spaced members with spacing at most this (wire unit), both ends included"),
+    firstOffset: z.number().finite().min(0).optional().describe("Distance of the first member from baseLine (wire unit; default 0)"),
+    lastOffset: z.number().finite().min(0).optional().describe("Distance of the last position from the far line / distance end (wire unit; default 0)"),
     includeEnd: z.boolean().optional().describe("With spacing: add a member at the far end when the spacing does not land on it"),
     boundary: z
       .array(xySchema)
       .min(3)
       .max(500)
       .optional()
-      .describe("Plan polygon (mm) to trim the members to; parts outside are dropped, concave shapes may split a member"),
-    minLength: z.number().finite().positive().optional().describe("Drop trimmed pieces shorter than this in mm (default 10)"),
+      .describe("Plan polygon (wire unit) to trim the members to; parts outside are dropped, concave shapes may split a member"),
+    minLength: z.number().finite().positive().optional().describe("Drop trimmed pieces shorter than this (wire unit; default 10 mm)"),
     zJustification: z.enum(["top", "center", "bottom", "origin"]).optional().describe("Default top"),
     yJustification: z.enum(["left", "center", "right", "origin"]).optional().describe("Default center"),
     followSlope: z.boolean().optional().describe("Rotate the cross-section to the slope of the layout plane"),
@@ -67,8 +69,8 @@ export const memberArrayItemSchema = z
 export type MemberArrayItem = z.infer<typeof memberArrayItemSchema>;
 
 /** create_beams items for one member array. */
-export function memberArrayBeams(item: MemberArrayItem): Record<string, unknown>[] {
-  const members = generateMembers(item, item.boundary, item.minLength ?? 10);
+export function memberArrayBeams(item: MemberArrayItem, defaultMinLength = 10): Record<string, unknown>[] {
+  const members = generateMembers(item, item.boundary, item.minLength ?? defaultMinLength);
   const marks = arrayMarks(item.mark, members.length);
   return members.map((member, i) => {
     const rotation = (item.followSlope ? member.slopeRotationDeg : 0) + (item.rotationDeg ?? 0);
@@ -93,20 +95,33 @@ export function registerCreateMemberArrayTool(server: McpServer) {
   server.tool(
     "create_member_array",
     "Lay out parallel framing members - purlins on a sloped roof, girts on a wall, joists - between two bounding lines and place them as structural framing (same Revit command as create_beams). " +
-      "Give baseLine (e.g. eave) and farLine (e.g. ridge) as 3D points in mm with z measured from the level, or baseLine + direction + distance; then spacing, count or maxSpacing, measured along the slope (perpendicular to baseLine in 3D), with optional first/last offsets. " +
+      "Give baseLine (e.g. eave) and farLine (e.g. ridge) as 3D points with z measured from the level, or baseLine + direction + distance; then spacing, count or maxSpacing, measured along the slope (perpendicular to baseLine in 3D), with optional first/last offsets. " +
       "Optional plan boundary polygon trims the members; followSlope rotates the cross-section into the roof plane. Structural usage defaults to purlin; type by typeId or familyName + typeName; z/y justification, mark (counted), comments, disallowJoin. " +
-      "Returns the bulk summary of the created beams; each result carries source (array index) and copy (member number).",
+      "Returns the bulk summary of the created beams; each result carries source (array index) and copy (member number). Model lengths use the wire unit (mm on metric projects, decimal feet on imperial).",
     {
       arrays: z.array(memberArrayItemSchema).max(MAX_INLINE_ITEMS).optional().describe("Member layouts"),
       ...bulkInputShape,
     },
-    async (args) =>
-      runFramingBulk(
+    async (args) => {
+      // minLength defaults to 10 mm; on an imperial document the wire unit is feet.
+      let defaultMinLength = 10;
+      const needsDefault =
+        args.dataFile !== undefined || (args.arrays ?? []).some((a) => a.boundary !== undefined && a.minLength === undefined);
+      if (needsDefault) {
+        try {
+          const units = await withRevitConnection((client) => getWireUnits(client));
+          if (units.wireUnit === "ft") defaultMinLength = 10 / 304.8;
+        } catch {
+          // No connection: the send below reports it.
+        }
+      }
+      return runFramingBulk(
         "create_member_array",
         "arrays",
         memberArrayItemSchema,
         { items: args.arrays, dataFile: args.dataFile, dataFormat: args.dataFormat, summary: args.summary },
-        { expand: memberArrayBeams, sendCommand: "create_beams", sendKey: "beams" }
-      )
+        { expand: (item) => memberArrayBeams(item, defaultMinLength), sendCommand: "create_beams", sendKey: "beams" }
+      );
+    }
   );
 }

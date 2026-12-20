@@ -155,15 +155,28 @@ namespace RevitMCPCommandSet.Services.Views
             return new XYZ(point.X, point.Y, 0);
         }
 
-        /// <summary>Reads anchor {viewPoint, sheetPoint} or returns false when absent.</summary>
-        public static bool TryReadAnchor(JToken item, out XYZ viewPoint, out XYZ sheetPoint)
+        /// <summary>
+        ///     Reads anchor {viewPoint, sheetPoint} or returns false when absent.
+        ///     viewPoint is view model space in the wire unit (mm metric, decimal feet
+        ///     imperial); sheetPoint is paper space, always mm.
+        /// </summary>
+        public static bool TryReadAnchor(Document doc, JToken item, out XYZ viewPoint, out XYZ sheetPoint)
         {
             viewPoint = sheetPoint = null;
             var anchor = item?["anchor"];
             if (anchor == null || anchor.Type == JTokenType.Null)
                 return false;
-            viewPoint = ReadPoint2(anchor["viewPoint"], "anchor.viewPoint")
-                        ?? throw new ArgumentException("'anchor.viewPoint' is required (view model mm).");
+            var units = WireUnits.Resolve(doc);
+            var token = anchor["viewPoint"];
+            XYZ modelPoint = null;
+            if (token != null && token.Type != JTokenType.Null)
+            {
+                modelPoint = token.Type == JTokenType.Object ? units.ReadPoint(token) : null;
+                if (modelPoint == null)
+                    throw new ArgumentException($"'anchor.viewPoint' must be a point {{x, y}} in {units.WireUnit}.");
+            }
+            viewPoint = (modelPoint == null ? null : new XYZ(modelPoint.X, modelPoint.Y, 0))
+                        ?? throw new ArgumentException($"'anchor.viewPoint' is required (view model {units.WireUnit}).");
             sheetPoint = ReadPoint2(anchor["sheetPoint"], "anchor.sheetPoint")
                          ?? throw new ArgumentException("'anchor.sheetPoint' is required (sheet mm).");
             return true;

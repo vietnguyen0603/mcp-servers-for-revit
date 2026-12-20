@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, point3Schema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wirePositiveLengthSchema } from "../utils/lengthInput.js";
 
 const elementIds = z.array(elementIdSchema).min(1).max(500).describe("View-specific elements copied together");
 
@@ -12,10 +13,10 @@ const linearSchema = z
       .object({ start: point3Schema, end: point3Schema })
       .strict()
       .optional()
-      .describe("Direction and length of the array (mm); offsets are measured from the source's current position"),
+      .describe("Direction and length of the array (wire unit); offsets are measured from the source's current position"),
     direction: point3Schema.optional().describe("Direction vector when no length is needed (fit 'spacing')"),
     count: z.number().int().min(1).max(1000).optional().describe("Members (see includeOriginal)"),
-    spacing: z.number().finite().positive().optional().describe("Step between members (mm)"),
+    spacing: wirePositiveLengthSchema().optional().describe("Step between members (wire unit; strings like 6\" accepted)"),
     fit: z
       .enum(["spacing", "count", "fill"])
       .optional()
@@ -49,7 +50,7 @@ const pointsSchema = z
   .object({
     elementIds,
     mode: z.literal("points"),
-    points: z.array(point3Schema).min(1).max(1000).describe("Target positions of the reference point (mm)"),
+    points: z.array(point3Schema).min(1).max(1000).describe("Target positions of the reference point (wire unit)"),
     reference: point3Schema
       .optional()
       .describe("Reference point of the source (default: first element's location point, else its bounding-box centre)"),
@@ -61,7 +62,7 @@ const arraySchema = z.union([linearSchema, pointsSchema]);
 export function registerArrayAnnotationsTool(server: McpServer) {
   server.tool(
     "array_annotations",
-    "Repeat view-specific elements (detail components, detail lines, detail groups, text...) as plain unassociated copies: mode 'linear' at a spacing/count along a direction, e.g. rebar dots, nails @ 6\" o.c. or screws filling a length; mode 'points' copies the source so its reference point lands on each point. Millimetres. All arrays are one undo step; each item reports the new ids per step.",
+    "Repeat view-specific elements (detail components, detail lines, detail groups, text...) as plain unassociated copies: mode 'linear' at a spacing/count along a direction, e.g. rebar dots, nails @ 6\" o.c. or screws filling a length; mode 'points' copies the source so its reference point lands on each point. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial). All arrays are one undo step; each item reports the new ids per step.",
     {
       arrays: z.array(arraySchema).min(1).max(200),
     },

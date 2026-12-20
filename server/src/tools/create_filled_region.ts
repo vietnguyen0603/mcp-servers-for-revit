@@ -8,15 +8,15 @@ const loopSchema = z.array(point3LengthSchema).min(3).max(1000);
 export function registerCreateFilledRegionTool(server: McpServer) {
   server.tool(
     "create_filled_region",
-    "Create filled regions (or masking regions, Revit 2024+) in a view or on a sheet from an outer boundary polygon and optional hole polygons. Model coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects); sheet coordinates stay millimetres. Strings may carry units such as 2'-9\", 3/4\", 300mm and are projected onto the view plane. Choose the type by filledRegionTypeId or filledRegionTypeName (default: project default filled region type). Call with listTypes=true and no regions to list filled region types and line styles.",
+    "Create filled regions (or masking regions, Revit 2024+) in a view or on a sheet from an outer boundary polygon and optional hole polygons. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 2'-9\" or 300mm accepted); on sheets coordinates are paper mm. Points are projected onto the view plane. Choose the type by filledRegionTypeId or filledRegionTypeName (default: project default filled region type). Call with listTypes=true and no regions to list filled region types and line styles.",
     {
       viewId: elementIdSchema.optional().describe("View or sheet (default active view)"),
       listTypes: z.boolean().optional().describe("With no regions: return filled region types and line styles"),
       regions: z
         .array(
           z.object({
-            boundary: loopSchema.describe("Outer loop points (mm); closing point optional"),
-            holes: z.array(loopSchema).max(100).optional().describe("Inner loops (mm)"),
+            boundary: loopSchema.describe("Outer loop points (wire unit); closing point optional"),
+            holes: z.array(loopSchema).max(100).optional().describe("Inner loops (wire unit)"),
             filledRegionTypeId: elementIdSchema.optional(),
             filledRegionTypeName: z.string().min(1).max(256).optional(),
             masking: z.boolean().optional().describe("Create a masking region instead (Revit 2024+)"),

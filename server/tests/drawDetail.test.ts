@@ -11,7 +11,9 @@ import { createFakeMcpServer } from "./helpers/fakeMcpServer.js";
 type Params = Record<string, any>;
 
 /** Fake Revit: answers each batch command with sequential ids, PascalCase envelope like AIResult. */
-function fakeRevit(options: { failLineIndexes?: number[]; activeView?: { Id: number; Scale: number } } = {}) {
+function fakeRevit(
+  options: { failLineIndexes?: number[]; activeView?: { Id: number; Scale: number }; wireUnit?: "mm" | "ft" } = {}
+) {
   let nextId = 1000;
   const batch = (items: any[], make: (item: any, index: number) => Params | string) => ({
     Success: true,
@@ -27,6 +29,10 @@ function fakeRevit(options: { failLineIndexes?: number[]; activeView?: { Id: num
   });
   sendCommand.mockImplementation(async (command: string, params: Params) => {
     switch (command) {
+      case "get_wire_units":
+        return options.wireUnit === "ft"
+          ? { wireUnit: "ft", imperial: true, lengthUnitTypeId: "autodesk.unit.unit:feetFractionalInches-1.0.0", documentId: 7 }
+          : { wireUnit: "mm", imperial: false, lengthUnitTypeId: "autodesk.unit.unit:millimeters-1.0.0", documentId: 7 };
       case "get_current_view_info":
         return options.activeView ?? { Id: 77, Scale: 12 };
       case "list_views":
@@ -64,7 +70,8 @@ function setup() {
   return { draw: getTool("draw_detail"), table: getTool("create_drafted_table") };
 }
 
-const commands = () => sendCommand.mock.calls.map((call) => call[0]);
+/** Dispatched commands, without the wire-unit discovery (asserted separately). */
+const commands = () => sendCommand.mock.calls.map((call) => call[0]).filter((command) => command !== "get_wire_units");
 const paramsOf = (command: string) => sendCommand.mock.calls.filter((call) => call[0] === command).map((call) => call[1]);
 
 describe("draw_detail", () => {
@@ -233,6 +240,43 @@ describe("draw_detail", () => {
   });
 });
 
+describe("draw_detail on an imperial (feet) document", () => {
+  beforeEach(() => resetConnectionMock());
+
+  it("sends model geometry in decimal feet and keeps paper widths in mm", async () => {
+    fakeRevit({ wireUnit: "ft" });
+    const { draw } = setup();
+    await draw.invoke({
+      viewId: 55,
+      units: "in",
+      lines: [
+        { kind: "line", tag: "a", start: { x: 0, y: 0 }, end: { x: 36, y: "1'-6\"" } },
+        { kind: "arc", center: { x: 12, y: 12 }, radius: 6 },
+      ],
+      texts: [{ text: "NOTE", at: { x: 24, y: 12 }, width: 40, leaders: [{ end: { x: 12, y: 0 } }] }],
+      dimensions: [{ refs: [{ tag: "a", end: "start" }, { tag: "a", end: "end" }], through: { x: 0, y: -6 }, direction: "h" }],
+    });
+
+    expect(sendCommand.mock.calls[0]).toEqual(["get_wire_units", {}]);
+    const lines = paramsOf("create_detail_lines")[0].lines;
+    expect(lines[0]).toMatchObject({ start: { x: 0, y: 0 }, end: { x: 3, y: 1.5 } });
+    expect(lines[1]).toMatchObject({ center: { x: 1, y: 1 }, radius: 0.5 });
+    const note = paramsOf("create_text_note")[0].notes[0];
+    expect(note).toMatchObject({ location: { x: 2, y: 1 }, width: 40, leaders: [{ end: { x: 1, y: 0 } }] });
+    const dim = paramsOf("create_dimensions")[0].dimensions[0];
+    expect(dim.startPoint).toEqual({ x: 0, y: -0.5 });
+    expect(dim.endPoint.y).toBe(-0.5);
+    expect(dim.endPoint.x).toBeCloseTo(100 / 304.8, 9);
+  });
+
+  it("sends millimetres on a metric document", async () => {
+    fakeRevit({ wireUnit: "mm" });
+    const { draw } = setup();
+    await draw.invoke({ viewId: 55, units: "ft", lines: [{ kind: "line", start: { x: 0, y: 0 }, end: { x: 1, y: "6\"" } }] });
+    expect(paramsOf("create_detail_lines")[0].lines[0]).toMatchObject({ end: { x: 304.8, y: 152.4 } });
+  });
+});
+
 describe("create_drafted_table", () => {
   beforeEach(() => resetConnectionMock());
 
@@ -278,5 +322,22 @@ describe("create_drafted_table", () => {
     const result = JSON.parse(response.content[0].text);
     expect(result).toMatchObject({ viewId: 77, scale: 10, size: { widthMm: 500, heightMm: 140 }, created: { lines: "6/6", texts: "3/3" } });
     expect(result.textNoteIds).toHaveLength(3);
+  });
+
+  it("lays the table out in decimal feet on an imperial document", async () => {
+    fakeRevit({ activeView: { Id: 77, Scale: 12 }, wireUnit: "ft" });
+    const { table } = setup();
+    await table.invoke({ origin: { x: "10'", y: 2 }, columns: [25.4], rows: [12.7], cells: [{ row: 0, col: 0, text: "A" }] });
+    const lines = paramsOf("create_detail_lines")[0].lines;
+    // 25.4 paper mm x 12 = 1 ft wide, 12.7 x 12 = 0.5 ft high, from (10, 2) ft
+    const xs = lines.flatMap((l: any) => [l.start.x, l.end.x]);
+    const ys = lines.flatMap((l: any) => [l.start.y, l.end.y]);
+    expect(Math.min(...xs)).toBeCloseTo(10, 9);
+    expect(Math.max(...xs)).toBeCloseTo(11, 9);
+    expect(Math.max(...ys)).toBeCloseTo(2, 9);
+    expect(Math.min(...ys)).toBeCloseTo(1.5, 9);
+    const note = paramsOf("create_text_note")[0].notes[0];
+    expect(note.location.x).toBeCloseTo(10.5, 9);
+    expect(note.width).toBeLessThan(25.4);
   });
 });

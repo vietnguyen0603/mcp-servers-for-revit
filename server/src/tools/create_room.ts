@@ -1,11 +1,13 @@
 import { z } from "zod";
+import { signedIdSchema } from "../utils/idInput.js";
+import { wireLengthSchema } from "../utils/lengthInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
 
 export function registerCreateRoomTool(server: McpServer) {
   server.tool(
     "create_room",
-    "Create and place rooms in Revit at specified locations. Rooms are placed within enclosed wall boundaries and can be named and numbered. The location point should be inside an enclosed area bounded by walls. All coordinates are in millimeters (mm).",
+    "Create and place rooms in Revit at specified locations. Rooms are placed within enclosed wall boundaries and can be named and numbered. The location point should be inside an enclosed area bounded by walls. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted).",
     {
       data: z
         .array(
@@ -19,29 +21,21 @@ export function registerCreateRoomTool(server: McpServer) {
               .describe("Room number (e.g., '101', 'A-01')"),
             location: z
               .object({
-                x: z.number().describe("X coordinate in mm (should be inside enclosed walls)"),
-                y: z.number().describe("Y coordinate in mm (should be inside enclosed walls)"),
-                z: z.number().describe("Z coordinate in mm (typically 0 or level elevation)"),
+                x: wireLengthSchema.describe("X coordinate (wire unit; should be inside enclosed walls)"),
+                y: wireLengthSchema.describe("Y coordinate (wire unit; should be inside enclosed walls)"),
+                z: wireLengthSchema.describe("Z coordinate (wire unit; typically 0 or level elevation)"),
               })
               .describe(
                 "The location point where the room will be placed - must be inside an enclosed area"
               ),
-            levelId: z
-              .number()
+            levelId: signedIdSchema
               .optional()
               .describe("Revit Level ElementId. If not provided, uses the nearest level to the Z coordinate"),
-            upperLimitId: z
-              .number()
+            upperLimitId: signedIdSchema
               .optional()
               .describe("Upper limit Level ElementId for room height"),
-            limitOffset: z
-              .number()
-              .optional()
-              .describe("Offset from upper limit in mm"),
-            baseOffset: z
-              .number()
-              .optional()
-              .describe("Offset from base level in mm"),
+            limitOffset: wireLengthSchema.optional().describe("Offset from upper limit (wire unit)"),
+            baseOffset: wireLengthSchema.optional().describe("Offset from base level (wire unit)"),
             department: z
               .string()
               .optional()

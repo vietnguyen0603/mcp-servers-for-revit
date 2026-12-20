@@ -77,7 +77,7 @@ export const setParameterItemSchema = z
   .object({
     elementId: elementIdSchema.describe("Element (or element type) id"),
     parameter: z.string().min(1).max(256).describe("Parameter name as shown in Properties"),
-    value: parameterValueSchema.optional().describe("Value: text, number (lengths in mm), true/false for Yes/No, element id or level/material name for element-id parameters"),
+    value: parameterValueSchema.optional().describe("Value: text, number (lengths in the wire unit), true/false for Yes/No, element id or level/material name for element-id parameters"),
     expression: expressionSchema.optional().describe("Template instead of value (see the tool description)"),
     onType: z.boolean().optional().describe("Write the element's type parameter instead of the instance"),
   })
@@ -92,7 +92,7 @@ export const setParametersShape = {
   ...elementFilterShape,
   levels: levelListSchema.optional(),
   parameter: z.string().min(1).max(256).optional().describe('Filter mode: parameter to write, e.g. "Comments", "Mark" or a project parameter like "Tag Text"'),
-  value: parameterValueSchema.optional().describe("Filter mode: the same value for every selected element (lengths in mm)"),
+  value: parameterValueSchema.optional().describe("Filter mode: the same value for every selected element (lengths in the wire unit)"),
   expression: expressionSchema.optional().describe(`Filter mode: per-element value. ${EXPRESSION_HELP}`),
   onType: z
     .boolean()
@@ -145,7 +145,7 @@ export function registerSetParametersTool(server: McpServer) {
       `${EXPRESSION_HELP}. ` +
       "Example: categories:[\"StructuralFraming\"], parameter:\"Tag Text\", expression:\"{Mark}-{b}x{h}\" composes beam tag text for a tag type that displays 'Tag Text' (create it with create_project_parameter). " +
       "onType:true writes type parameters, each distinct type once. Explicit mode: items [{elementId, parameter, value|expression, onType?}] and/or a dataFile (JSON/JSONL/CSV), sent in chunks of 500, one undo step per chunk. " +
-      "Lengths are mm. Reports set / unchanged / skipped counts, unresolved placeholders, conflicts, failures and sample values; dryRun previews without writing.",
+      "Numbers written to length parameters use the wire unit (mm on metric projects, decimal feet on imperial). Reports set / unchanged / skipped counts, unresolved placeholders, conflicts, failures and sample values; dryRun previews without writing.",
     setParametersShape,
     async (args) => {
       const problem = validateSetParametersArgs(args);

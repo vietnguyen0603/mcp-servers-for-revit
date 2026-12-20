@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { idSchema } from "../utils/idInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wirePositiveLengthSchema } from "../utils/lengthInput.js";
 
 const nameFilter = z
   .array(z.string().min(1).max(256))
@@ -14,9 +16,8 @@ export const dimensionElementsSchema = {
     .describe(
       "dimension (default): draft element dimensions. retype: change the DimensionType of existing linear dimensions in viewIds (or viewId / the active view) to dimensionType, e.g. grid dimensions made before the office style existed"
     ),
-  viewId: z.number().int().positive().optional().describe("Plan view to dimension (default the active view)"),
-  viewIds: z
-    .array(z.number().int().positive())
+  viewId: idSchema.optional().describe("Plan view to dimension (default the active view)"),
+  viewIds: z.array(idSchema)
     .min(1)
     .max(500)
     .optional()
@@ -30,7 +31,7 @@ export const dimensionElementsSchema = {
     .max(10)
     .optional()
     .describe("Categories to dimension (default ['StructuralColumns','Walls']); also 'StructuralFoundation' for pile caps/footings"),
-  elementIds: z.array(z.number().int().positive()).max(5000).optional().describe("Only these elements"),
+  elementIds: z.array(idSchema).max(5000).optional().describe("Only these elements"),
   typeNameContains: nameFilter
     .optional()
     .describe("Only elements whose type name contains any of these texts (case-insensitive), e.g. ['PC'] for pile caps"),
@@ -38,7 +39,7 @@ export const dimensionElementsSchema = {
     .optional()
     .describe("Only elements whose family name contains any of these texts (case-insensitive), e.g. ['Pile Cap'] to skip piles in StructuralFoundation"),
   toGrids: z.boolean().optional().describe("Include the nearest parallel grid in each chain, e.g. 550 | 550 from the grid (default true)"),
-  maxGridDistanceMm: z.number().positive().max(50000).optional().describe("Only grids within this distance of the element centre (default 3000)"),
+  maxGridDistanceMm: wirePositiveLengthSchema(50000).optional().describe("Only grids within this distance of the element centre (wire unit; the Mm name is historical; default 3000 mm)"),
   wallDimensions: z
     .array(z.enum(["thickness", "length"]))
     .min(1)
@@ -50,8 +51,8 @@ export const dimensionElementsSchema = {
     .describe(
       "Merge collinear wall pieces of the same thickness that touch end to end into one run, dimensioned once (default true). Run ends joined to a perpendicular wall measure to that wall's outer face at a corner (L) or its near face at a T"
     ),
-  minWallLengthMm: z.number().positive().max(100000).optional().describe("Skip length dimensions of shorter walls/runs (default 1500)"),
-  offsetPaperMm: z.number().positive().max(100).optional().describe("Distance of the dimension line outside the element, printed mm (default 6)"),
+  minWallLengthMm: wirePositiveLengthSchema(100000).optional().describe("Skip length dimensions of shorter walls/runs (wire unit; default 1500 mm)"),
+  offsetPaperMm: z.number().positive().max(100).optional().describe("Distance of the dimension line outside the element, paper mm (default 6)"),
   side: z.enum(["bottomLeft", "topRight"]).optional().describe("Column/footing dimension side (default bottomLeft, away from tags placed top-right)"),
   dimensionType: z
     .string()
@@ -103,7 +104,7 @@ export function registerDimensionElementsTool(server: McpServer) {
     "Dimension a column / shear wall layout plan like structural drawings: for each column or footing, per local axis (rotated columns too) a chain face-to-face through the nearest parallel grid (e.g. 550 | 550, or 750 | 1050 when off-centre); for walls, collinear pieces of the same thickness joined end to end are merged into runs (wallRuns, default true) and each run gets its thickness once (tied to the nearest parallel grid) and its length once, read to the outer face of perpendicular walls at corners. " +
       "Narrow the selection with elementIds, typeNameContains and familyNameContains (e.g. pile caps without piles). Dimension lines are placed offsetPaperMm outside the element. Snap element positions to round values first - dimensions show any extraction error (e.g. 5 | 1095 instead of 550 | 550). " +
       "replaceExisting deletes this view's dimensions on any selected-category element passing the filters before drafting (reported as dimensionsReplaced). " +
-      "action 'retype' instead changes the DimensionType of existing linear dimensions in viewIds to dimensionType (optionally onlyFromTypes). Plan views only for drafting; one undo step.",
+      "action 'retype' instead changes the DimensionType of existing linear dimensions in viewIds to dimensionType (optionally onlyFromTypes). Plan views only for drafting; one undo step. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial).",
     dimensionElementsSchema,
     async (args) => {
       const error = validateDimensionElementsArgs(args);

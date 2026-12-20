@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wireNonNegativeLengthSchema } from "../utils/lengthInput.js";
 import { cadRegionSchema, layerPatternsSchema, regionModeSchema } from "../utils/cadSchemas.js";
 
 export const traceCadImportShape = {
@@ -31,7 +32,7 @@ export const traceCadImportShape = {
   visibleLayersOnly: z.boolean().optional().default(true).describe("Skip layers hidden in the view's V/G (default true)"),
   region: cadRegionSchema.optional(),
   regionMode: regionModeSchema,
-  minLength: z.number().nonnegative().finite().optional().default(0).describe("Skip segments shorter than this (mm)"),
+  minLength: wireNonNegativeLengthSchema.optional().default(0).describe("Skip segments shorter than this (wire unit)"),
   maxCurves: z.number().int().min(1).max(100000).optional().default(20000).describe("Cap on curves drawn (default 20000)"),
   deleteImport: z
     .boolean()
@@ -48,7 +49,7 @@ export const traceCadImportShape = {
 export function registerTraceCadImportTool(server: McpServer) {
   server.tool(
     "trace_cad_import",
-    "Convert a CAD import/link into native Revit lines (the API cannot explode imports): every line, arc, circle, polyline segment and spline of the import is redrawn as a detail line in the view (drafting/plan/section) or a model line. " +
+    "Convert a CAD import/link into native Revit lines (the API cannot explode imports): every line, arc, circle, polyline segment and spline of the import is redrawn as a detail line in the view (drafting/plan/section) or a model line. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial). " +
       "Line style per layer: lineStyleMap entry (wildcards), else a line style with the same name as the layer, else defaultLineStyle, else Revit's default. Hatches and texts are not traced. " +
       "dryRun defaults to true and reports curves per layer and the chosen styles; with dryRun:false the lines are drawn in one undo step and deleteImport:true removes the import (use purge_cad_leftovers afterwards for its type).",
     traceCadImportShape,

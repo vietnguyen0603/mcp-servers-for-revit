@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { elementIdSchema } from "./documentationSchemas.js";
+import { wireLengthSchema } from "./lengthInput.js";
 import { formatBulkResult, loadItems, sendInChunks, type BulkInputArgs } from "./bulkInput.js";
 
 /** Shared schemas and the bulk pipeline for create_structural_columns and create_beams. */
@@ -10,11 +11,17 @@ export const MAX_TOTAL_ITEMS = 20000;
 
 export const levelRefSchema = z
   .union([z.string().min(1).max(256), z.number().finite()])
-  .describe("Level name (case-insensitive), level element id, or elevation in mm (matched within 1 mm)");
+  .describe("Level name (case-insensitive), level element id, or elevation in the wire unit");
 
 export const xySchema = z.object({
-  x: z.number().finite().describe("X in millimetres"),
-  y: z.number().finite().describe("Y in millimetres"),
+  x: z.number().finite().describe("X (wire unit)"),
+  y: z.number().finite().describe("Y (wire unit)"),
+});
+
+/** Plan point for tools that pass it to Revit untouched (no TS geometry). */
+export const wireXySchema = z.object({
+  x: wireLengthSchema.describe("X (wire unit)"),
+  y: wireLengthSchema.describe("Y (wire unit)"),
 });
 
 export const typeRefShape = {
@@ -59,7 +66,7 @@ export interface FramingBulkOptions<T> {
 export async function runFramingBulk<T>(
   command: string,
   itemsKey: string,
-  itemSchema: z.ZodType<T>,
+  itemSchema: z.ZodType<T, z.ZodTypeDef, unknown>,
   args: BulkInputArgs<unknown>,
   options: FramingBulkOptions<T> = {}
 ): Promise<CallToolResult> {

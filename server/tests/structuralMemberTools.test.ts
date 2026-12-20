@@ -86,7 +86,7 @@ describe("structural member tools", () => {
     expect(sendCommand.mock.calls[0][0]).toBe("attach_columns");
     expect(sendCommand.mock.calls[0][1]).toEqual({
       filter: { category: "columns", level: "L1" },
-      attachTop: { targets: "auto", justification: "minimum", cutStyle: "cutColumn", offsetMm: 0, searchRangeMm: 5000 },
+      attachTop: { targets: "auto", justification: "minimum", cutStyle: "cutColumn", offsetMm: 0 },
       detachTop: false,
       detachBase: false,
       dryRun: false,

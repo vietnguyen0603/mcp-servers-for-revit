@@ -265,7 +265,8 @@ namespace RevitMCPCommandSet.Services.Views
                 case StorageType.Double:
                     if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
                         throw new ArgumentException($"'{parameterName}' is a numeric parameter; '{text}' is not a number.");
-                    var internalValue = isLength ? DocumentationUtils.MmToFeet(number) : number;
+                    // Length values follow the wire unit (mm metric, decimal feet imperial).
+                    var internalValue = isLength ? WireUnits.Resolve(doc).ToInternal(number) : number;
                     var epsilon = isLength ? LengthEpsilonFeet : NumberEpsilon;
                     return CreateNumericRule(key, parameterId,
                         () => ParameterFilterRuleFactory.CreateEqualsRule(parameterId, internalValue, epsilon),

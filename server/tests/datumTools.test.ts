@@ -35,7 +35,7 @@ describe("datum tools", () => {
     ];
     await tool.invoke({ grids, ifExists: "replace", gridTypeName: "6.5mm Bubble" });
     expect(sendCommand).toHaveBeenCalledWith("create_grids", { grids, ifExists: "replace", gridTypeName: "6.5mm Bubble" });
-    expect(tool.description).toMatch(/millimetres/);
+    expect(tool.description).toMatch(/wire unit/);
   });
 
   it("expands axes: direction x gives vertical grids at X positions", async () => {

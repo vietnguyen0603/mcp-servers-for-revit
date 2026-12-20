@@ -9,7 +9,7 @@ using RevitMCPCommandSet.Utils;
 namespace RevitMCPCommandSet.Services.Structure
 {
     /// <summary>
-    ///     create_walls: straight or arc walls from plan points (mm) with an
+    ///     create_walls: straight or arc walls from plan points (wire unit: mm or ft) with an
     ///     independent base (level + offset) and top (level + offset, or an
     ///     unconnected height), type by id, name or thickness (finds or creates
     ///     "&lt;prefix&gt; &lt;t&gt;mm"), location line, flip, mark and comments.
@@ -33,8 +33,10 @@ namespace RevitMCPCommandSet.Services.Structure
                     throw new ArgumentException("Each wall must be an object.");
                 return Create(state, wall);
             });
-            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} walls.",
-                DocumentationUtils.Summarize(results));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (state.Levels.Units.IsImperial)
+                summary["units"] = "ft";
+            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} walls.", summary);
         }
 
         private class State
@@ -54,10 +56,11 @@ namespace RevitMCPCommandSet.Services.Structure
         private static JObject Create(State state, JObject item)
         {
             var doc = state.Doc;
+            var u = state.Levels;
             var warnings = new List<string>();
 
             var baseLevel = FoundationModelUtils.ResolveLevel(state.Levels, item["baseLevel"], warnings, out var baseExtra, "baseLevel");
-            var baseOffset = FoundationModelUtils.ToFeet(item.Value<double?>("baseOffset") ?? 0) + baseExtra;
+            var baseOffset = u.In(item.Value<double?>("baseOffset") ?? 0) + baseExtra;
             var baseElevation = baseLevel.Elevation + baseOffset;
 
             Level topLevel = null;
@@ -66,23 +69,23 @@ namespace RevitMCPCommandSet.Services.Structure
             if (topToken != null && topToken.Type != JTokenType.Null)
             {
                 topLevel = FoundationModelUtils.ResolveLevel(state.Levels, topToken, warnings, out var topExtra, "topLevel");
-                topOffset = FoundationModelUtils.ToFeet(item.Value<double?>("topOffset") ?? 0) + topExtra;
+                topOffset = u.In(item.Value<double?>("topOffset") ?? 0) + topExtra;
                 height = topLevel.Elevation + topOffset - baseElevation;
                 if (height < MinHeightFeet)
                     throw new ArgumentException(
-                        $"Top ({FoundationModelUtils.ToMm(topLevel.Elevation + topOffset)} mm) is not above the base ({FoundationModelUtils.ToMm(baseElevation)} mm).");
+                        $"Top ({u.Out(topLevel.Elevation + topOffset)} {u.U}) is not above the base ({u.Out(baseElevation)} {u.U}).");
             }
             else
             {
-                var heightMm = item.Value<double?>("height")
-                               ?? throw new ArgumentException("Give topLevel (+ topOffset) or height (mm).");
-                if (heightMm <= 0)
-                    throw new ArgumentException("'height' must be positive (mm).");
-                height = FoundationModelUtils.ToFeet(heightMm);
+                var heightWire = item.Value<double?>("height")
+                               ?? throw new ArgumentException($"Give topLevel (+ topOffset) or height ({u.U}).");
+                if (heightWire <= 0)
+                    throw new ArgumentException($"'height' must be positive ({u.U}).");
+                height = u.In(heightWire);
             }
 
             var type = ResolveType(state, item, warnings);
-            var curve = ReadCurve(doc, item, baseLevel.Elevation);
+            var curve = ReadCurve(u, doc, item, baseLevel.Elevation);
             var structural = item.Value<bool?>("structural") ?? true;
             var flip = item.Value<bool?>("flip") ?? false;
             var locationLine = ParseLocationLine(item.Value<string>("locationLine"));
@@ -120,34 +123,35 @@ namespace RevitMCPCommandSet.Services.Structure
                 ["id"] = wall.Id.GetValue(),
                 ["typeId"] = type.Id.GetValue(),
                 ["typeName"] = type.Name,
-                ["thicknessMm"] = FoundationModelUtils.ToMm(type.Width),
+                [u.Key("thicknessMm")] = u.Out(type.Width),
                 ["structural"] = structural,
                 ["baseLevel"] = baseLevel.Name,
-                ["baseOffsetMm"] = FoundationModelUtils.ToMm(baseOffset),
-                ["baseElevationMm"] = FoundationModelUtils.ToMm(baseElevation),
+                [u.Key("baseOffsetMm")] = u.Out(baseOffset),
+                [u.Key("baseElevationMm")] = u.Out(baseElevation),
                 ["topLevel"] = topLevel?.Name,
-                ["topOffsetMm"] = topLevel == null ? null : (JToken)FoundationModelUtils.ToMm(topOffset),
-                ["topElevationMm"] = FoundationModelUtils.ToMm(baseElevation + height),
-                ["heightMm"] = FoundationModelUtils.ToMm(height),
-                ["lengthMm"] = FoundationModelUtils.ToMm(curve.Length)
+                [u.Key("topOffsetMm")] = topLevel == null ? null : (JToken)u.Out(topOffset),
+                [u.Key("topElevationMm")] = u.Out(baseElevation + height),
+                [u.Key("heightMm")] = u.Out(height),
+                [u.Key("lengthMm")] = u.Out(curve.Length)
             };
+            if (u.Units.IsImperial) result["units"] = "ft";
             if (locationLine != WallLocationLine.WallCenterline)
                 result["locationLine"] = item.Value<string>("locationLine");
             FoundationModelUtils.AddWarnings(result, warnings);
             return result;
         }
 
-        private static Curve ReadCurve(Document doc, JObject item, double z)
+        private static Curve ReadCurve(FoundationModelUtils.Context u, Document doc, JObject item, double z)
         {
-            var start = FoundationModelUtils.ReadXY(item["start"], z, "start");
-            var end = FoundationModelUtils.ReadXY(item["end"], z, "end");
+            var start = FoundationModelUtils.ReadXY(u, item["start"], z, "start");
+            var end = FoundationModelUtils.ReadXY(u, item["end"], z, "end");
             if (start.DistanceTo(end) < doc.Application.ShortCurveTolerance)
                 throw new ArgumentException("Wall start and end are the same point.");
             if (!(item["mid"] is JObject mid) || !mid.HasValues)
                 return Line.CreateBound(start, end);
             try
             {
-                return Arc.Create(start, end, FoundationModelUtils.ReadXY(mid, z, "mid"));
+                return Arc.Create(start, end, FoundationModelUtils.ReadXY(u, mid, z, "mid"));
             }
             catch (Exception ex)
             {
@@ -199,14 +203,14 @@ namespace RevitMCPCommandSet.Services.Structure
             if (thickness.HasValue)
             {
                 if (thickness.Value <= 0)
-                    throw new ArgumentException("'thickness' must be positive (mm).");
+                    throw new ArgumentException($"'thickness' must be positive ({state.Levels.U}).");
                 return TypeForThickness(state, thickness.Value);
             }
 
             var fallback = doc.GetElement(doc.GetDefaultElementTypeId(ElementTypeGroup.WallType)) as WallType
                            ?? WallTypes(doc).FirstOrDefault(t => t.Kind == WallKind.Basic)
                            ?? throw new ArgumentException("The project has no wall type.");
-            warnings.Add($"No type given; used '{fallback.Name}' ({FoundationModelUtils.ToMm(fallback.Width)} mm).");
+            warnings.Add($"No type given; used '{fallback.Name}' ({state.Levels.Out(fallback.Width)} {state.Levels.U}).");
             return fallback;
         }
 
@@ -219,9 +223,12 @@ namespace RevitMCPCommandSet.Services.Structure
         ///     Finds or creates "&lt;prefix&gt; &lt;t&gt;mm" by duplicating the basic wall type with the
         ///     fewest layers (concrete, then generic preferred) and resizing its core layer.
         /// </summary>
-        private static WallType TypeForThickness(State state, double thicknessMm)
+        private static WallType TypeForThickness(State state, double thicknessWire)
         {
-            var name = $"{state.Prefix} {thicknessMm.ToString("0.#", CultureInfo.InvariantCulture)}mm";
+            // Metric names stay "<prefix> 200mm"; imperial documents get inch names ("<prefix> 8\"").
+            var name = state.Levels.Units.IsImperial
+                ? $"{state.Prefix} {(thicknessWire * 12).ToString("0.###", CultureInfo.InvariantCulture)}\""
+                : $"{state.Prefix} {thicknessWire.ToString("0.#", CultureInfo.InvariantCulture)}mm";
             if (state.TypesByName.TryGetValue(name, out var cached) && cached.IsValidObject)
                 return cached;
 
@@ -245,10 +252,10 @@ namespace RevitMCPCommandSet.Services.Structure
             var structure = created.GetCompoundStructure();
             var core = Math.Max(structure.GetFirstCoreLayerIndex(), 0);
             var others = structure.GetWidth() - structure.GetLayerWidth(core);
-            var target = FoundationModelUtils.ToFeet(thicknessMm);
+            var target = state.Levels.In(thicknessWire);
             if (target - others <= 0.001)
                 throw new ArgumentException(
-                    $"Thickness {thicknessMm} mm is smaller than the non-core layers of '{source.Name}' ({FoundationModelUtils.ToMm(others)} mm).");
+                    $"Thickness {thicknessWire} {state.Levels.U} is smaller than the non-core layers of '{source.Name}' ({state.Levels.Out(others)} {state.Levels.U}).");
             structure.SetLayerWidth(core, target - others);
             created.SetCompoundStructure(structure);
             state.TypesByName[name] = created;

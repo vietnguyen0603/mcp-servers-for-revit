@@ -1,11 +1,13 @@
 import { z } from "zod";
+import { signedIdSchema } from "../utils/idInput.js";
+import { wireLengthSchema } from "../utils/lengthInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withRevitConnection } from "../utils/ConnectionManager.js";
 
 export function registerCreateSurfaceBasedElementTool(server: McpServer) {
   server.tool(
     "create_surface_based_element",
-    "Create one or more surface-based elements in Revit such as floors, ceilings, or roofs. Supports batch creation with detailed parameters including family type ID, boundary lines, thickness, and level information. All units are in millimeters (mm). Floors: with typeId the type is used as is (a warning reports a thickness mismatch); without typeId a floor type of exactly `thickness` mm is found or created ('Generic - <t>mm'). Set structural:true for structural slabs. Only an outer loop is supported (no openings yet).",
+    "Create one or more surface-based elements in Revit such as floors, ceilings, or roofs. Supports batch creation with detailed parameters including family type ID, boundary lines, thickness, and level information. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). Floors: with typeId the type is used as is (a warning reports a thickness mismatch); without typeId a floor type of exactly `thickness` mm is found or created ('Generic - <t>mm'). Set structural:true for structural slabs. Only an outer loop is supported (no openings yet).",
     {
       data: z
         .array(
@@ -17,8 +19,7 @@ export function registerCreateSurfaceBasedElementTool(server: McpServer) {
               .enum(["OST_Floors", "OST_Ceilings", "OST_Roofs"])
               .optional()
               .describe("The Revit built-in category for the element. Use OST_Floors for floors, OST_Ceilings for ceilings, OST_Roofs for roofs. If not specified, will be determined from typeId."),
-            typeId: z
-              .number()
+            typeId: signedIdSchema
               .optional()
               .describe("The ID of the family type to create."),
             boundary: z
@@ -27,14 +28,14 @@ export function registerCreateSurfaceBasedElementTool(server: McpServer) {
                   .array(
                     z.object({
                       p0: z.object({
-                        x: z.number().describe("X coordinate of start point"),
-                        y: z.number().describe("Y coordinate of start point"),
-                        z: z.number().describe("Z coordinate of start point"),
+                        x: wireLengthSchema.describe("X coordinate of start point (wire unit)"),
+                        y: wireLengthSchema.describe("Y coordinate of start point (wire unit)"),
+                        z: wireLengthSchema.describe("Z coordinate of start point (wire unit)"),
                       }),
                       p1: z.object({
-                        x: z.number().describe("X coordinate of end point"),
-                        y: z.number().describe("Y coordinate of end point"),
-                        z: z.number().describe("Z coordinate of end point"),
+                        x: wireLengthSchema.describe("X coordinate of end point (wire unit)"),
+                        y: wireLengthSchema.describe("Y coordinate of end point (wire unit)"),
+                        z: wireLengthSchema.describe("Z coordinate of end point (wire unit)"),
                       }),
                     })
                   )
@@ -42,10 +43,10 @@ export function registerCreateSurfaceBasedElementTool(server: McpServer) {
                   .describe("Array of line segments defining the boundary"),
               })
               .describe("Boundary definition with outer loop"),
-            thickness: z.number().describe("Thickness in mm; for floors without typeId it selects/creates a type of this thickness"),
+            thickness: wireLengthSchema.describe("Thickness (wire unit); for floors without typeId it selects/creates a type of this thickness"),
             structural: z.boolean().optional().describe("Floors: mark as structural (default false)"),
-            baseLevel: z.number().describe("Base level height"),
-            baseOffset: z.number().describe("Offset from the base level"),
+            baseLevel: wireLengthSchema.describe("Base level height (wire unit)"),
+            baseOffset: wireLengthSchema.describe("Offset from the base level (wire unit)"),
           })
         )
         .describe("Array of surface-based elements to create"),

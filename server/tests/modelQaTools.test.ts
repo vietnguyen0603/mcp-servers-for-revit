@@ -106,7 +106,6 @@ describe("check_model", () => {
         sameCategoryOverlaps: true,
         minOverlapVolumeM3: 0.01,
         skipJoined: true,
-        supportToleranceMm: 300,
         maxItems: 200,
       },
       MODEL_QA_TIMEOUT_MS

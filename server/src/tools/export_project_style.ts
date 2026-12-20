@@ -57,7 +57,7 @@ export function registerExportProjectStyleTool(server: McpServer) {
     "export_project_style",
     "Capture a project's whole drawing style as a JSON profile file that can be re-applied to another project: view templates (scale, detail level, discipline, view range, category overrides, filters with overrides, controlled parameters), " +
       "view filters (categories + rules), text/dimension/spot/grid/level/viewport types with key values, arrowheads, line styles, line patterns (segments), fill patterns (grids), object styles, " +
-      "tag families per category, title blocks, annotation symbols and default types. Values use tool units: mm, degrees, [r,g,b], pen weights 1-16, names for patterns/types. " +
+      "tag families per category, title blocks, annotation symbols and default types. Model lengths use the wire unit (see profile units.length), paper sizes mm; also degrees, [r,g,b], pen weights 1-16, names for patterns/types. " +
       "Read-only. Exports the active document unless sourceDocument/sourcePath is given. Returns the file path and a compact summary; the schema is documented in docs/project-style-profile.md.",
     exportProjectStyleSchema,
     async (args) => {

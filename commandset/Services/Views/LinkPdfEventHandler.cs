@@ -48,7 +48,11 @@ namespace RevitMCPCommandSet.Services.Views
                     ? ImageTypeSource.Import
                     : throw new ArgumentException("'mode' must be 'link' or 'import'.");
             var placementPoint = PlacementPoint(parameters.Value<string>("placementPoint"));
-            var location = DocumentationUtils.ReadPointMm(parameters["location"]) ?? XYZ.Zero;
+            // Sheets are paper space (mm); model/drafting views follow the wire unit (mm metric, decimal feet imperial).
+            var units = WireUnits.Resolve(doc);
+            var onSheet = view is ViewSheet;
+            var location = (onSheet ? DocumentationUtils.ReadPointMm(parameters["location"]) : units.ReadPoint(parameters["location"])) ?? XYZ.Zero;
+            var sizeImperial = !onSheet && units.IsImperial;
             var elevation = view is ViewPlan viewPlan
                 ? viewPlan.GenLevel?.Elevation ?? 0
                 : 0;
@@ -69,18 +73,21 @@ namespace RevitMCPCommandSet.Services.Views
                     return Fail($"PDF {mode} was not committed ({status}).");
             }
 
-            return Ok($"{(mode == "link" ? "Linked" : "Imported")} '{System.IO.Path.GetFileName(path)}' in '{view.Name}'.", new
+            var response = new JObject
             {
-                imageTypeId = imageType.Id.GetValue(),
-                imageInstanceId = imageInstance.Id.GetValue(),
-                viewId = view.Id.GetValue(),
-                viewName = view.Name,
-                filePath = path,
-                page,
-                mode,
-                widthMm = DocumentationUtils.FeetToMm(imageInstance.Width),
-                heightMm = DocumentationUtils.FeetToMm(imageInstance.Height)
-            });
+                ["imageTypeId"] = imageType.Id.GetValue(),
+                ["imageInstanceId"] = imageInstance.Id.GetValue(),
+                ["viewId"] = view.Id.GetValue(),
+                ["viewName"] = view.Name,
+                ["filePath"] = path,
+                ["page"] = page,
+                ["mode"] = mode,
+                [sizeImperial ? "width" : "widthMm"] = sizeImperial ? imageInstance.Width : DocumentationUtils.FeetToMm(imageInstance.Width),
+                [sizeImperial ? "height" : "heightMm"] = sizeImperial ? imageInstance.Height : DocumentationUtils.FeetToMm(imageInstance.Height)
+            };
+            if (sizeImperial)
+                response["units"] = "ft";
+            return Ok($"{(mode == "link" ? "Linked" : "Imported")} '{System.IO.Path.GetFileName(path)}' in '{view.Name}'.", response);
 #else
             throw new ArgumentException("PDF import is unavailable in this Revit version; a PDF import add-in or module may be missing.");
 #endif

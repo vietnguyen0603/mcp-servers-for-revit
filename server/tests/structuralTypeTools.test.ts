@@ -37,7 +37,7 @@ describe("structural type tools", () => {
     ];
     await tool.invoke({ types });
     expect(sendCommand).toHaveBeenCalledWith("create_family_type", { types });
-    expect(tool.description).toMatch(/active wire unit/);
+    expect(tool.description).toMatch(/wire unit/);
   });
 
   it("forwards create_family_type strict at call and item level", async () => {

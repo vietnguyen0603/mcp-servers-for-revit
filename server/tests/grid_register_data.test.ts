@@ -33,7 +33,7 @@ describe(TOOL, () => {
 
     const description = tool.description.toLowerCase();
     expect(description).toContain("one record per");
-    expect(description).toContain("millimetres");
+    expect(description).toContain("wire unit");
   });
 
   it("dispatches the exact case-sensitive method with resolved defaults", async () => {

@@ -89,7 +89,7 @@ namespace RevitMCPCommandSet.Services.Views
                     var field = AddField(filter.Value<string>("field") ?? string.Empty, true);
                     if (field == null)
                         continue;
-                    var error = AddFilter(definition, field, filter);
+                    var error = AddFilter(WireUnits.Resolve(doc), definition, field, filter);
                     if (error != null)
                         warnings.Add(error);
                 }
@@ -128,7 +128,8 @@ namespace RevitMCPCommandSet.Services.Views
             });
         }
 
-        private static string AddFilter(ScheduleDefinition definition, ScheduleField field, JObject filter)
+        /// <remarks>Numeric values on length fields are in the wire unit (mm metric, decimal feet imperial).</remarks>
+        private static string AddFilter(WireUnits units, ScheduleDefinition definition, ScheduleField field, JObject filter)
         {
             var type = DocumentationUtils.ParseEnum(filter.Value<string>("operator"), ScheduleFilterType.Equal);
             var value = filter["value"];
@@ -145,7 +146,7 @@ namespace RevitMCPCommandSet.Services.Views
             else if (value.Type == JTokenType.Integer || value.Type == JTokenType.Float)
             {
                 var number = value.Value<double>();
-                var internalValue = IsLengthField(field) ? DocumentationUtils.MmToFeet(number) : number;
+                var internalValue = IsLengthField(field) ? units.ToInternal(number) : number;
                 candidates.Add(() => new ScheduleFilter(field.FieldId, type, internalValue));
                 if (Math.Abs(number - Math.Round(number)) < 1e-9)
                     candidates.Add(() => new ScheduleFilter(field.FieldId, type, (int)Math.Round(number)));

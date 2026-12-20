@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { idSchema } from "../utils/idInput.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { sendDocumentationCommand } from "../utils/documentationSchemas.js";
 import { absoluteFilePathSchema } from "../utils/pathSchemas.js";
@@ -6,8 +7,8 @@ import { absoluteFilePathSchema } from "../utils/pathSchemas.js";
 export const findReplaceTextShape = {
   scope: z
     .object({
-      viewId: z.number().int().positive().optional().describe("Single view id to search"),
-      viewIds: z.array(z.number().int().positive()).min(1).optional().describe("View ids to search"),
+      viewId: idSchema.optional().describe("Single view id to search"),
+      viewIds: z.array(idSchema).min(1).optional().describe("View ids to search"),
       allViews: z.boolean().optional().describe("Search every view in the document (default: the active view)"),
     })
     .optional()

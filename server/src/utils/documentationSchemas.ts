@@ -1,20 +1,22 @@
 import { z } from "zod";
 import { withRevitConnection } from "./ConnectionManager.js";
 import { applyBatchOutcome } from "./batchOutcome.js";
-import { isWireLength, parseLength, wireLengthText } from "./lengthInput.js";
+import { hasWireLengths, resolveWireLengths } from "./lengthInput.js";
+import { finiteNumberSchema, idSchema } from "./idInput.js";
 import { getWireUnits } from "./wireUnits.js";
 
 /** Shared input schemas and transport for the view, sheet and annotation tools. */
 
-export const elementIdSchema = z.number().int().positive();
+/** Positive element id; digit-only strings such as "123" are accepted. */
+export const elementIdSchema = idSchema;
 
 export const point2Schema = z.object({
-  x: z.number().finite().describe("X in the active wire unit for model space, millimetres for sheet/paper space"),
-  y: z.number().finite().describe("Y in the active wire unit for model space, millimetres for sheet/paper space"),
+  x: finiteNumberSchema.describe("X in the active wire unit for model space, millimetres for sheet/paper space"),
+  y: finiteNumberSchema.describe("Y in the active wire unit for model space, millimetres for sheet/paper space"),
 });
 
 export const point3Schema = point2Schema.extend({
-  z: z.number().finite().optional().describe("Z in the active wire unit for model space, millimetres for sheet/paper space (default 0)"),
+  z: finiteNumberSchema.optional().describe("Z in the active wire unit for model space, millimetres for sheet/paper space (default 0)"),
 });
 
 export const parameterValuesSchema = z
@@ -61,17 +63,4 @@ export async function sendDocumentationCommand(command: string, params: unknown,
       isError: true,
     };
   }
-}
-
-function hasWireLengths(value: unknown): boolean {
-  if (isWireLength(value)) return true;
-  if (Array.isArray(value)) return value.some(hasWireLengths);
-  return Boolean(value && typeof value === "object" && Object.values(value).some(hasWireLengths));
-}
-
-function resolveWireLengths(value: unknown, wireUnit: "mm" | "ft"): unknown {
-  if (isWireLength(value)) return parseLength(wireLengthText(value), { wireUnit });
-  if (Array.isArray(value)) return value.map((item) => resolveWireLengths(item, wireUnit));
-  if (!value || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, resolveWireLengths(item, wireUnit)]));
 }

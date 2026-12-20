@@ -21,7 +21,7 @@ export const structuralMemberFilterSchema = z
 export function registerSummarizeStructuralMembersTool(server: McpServer) {
   server.tool(
     "summarize_structural_members",
-    "Read-only check of placed structural framing and columns: groups the members matching a filter by comments, mark, type, usage, level and/or category, and reports each group's count, bottom and top elevation ranges (bounding box, mm), total framing length (mm) and element ids. " +
+    "Read-only check of placed structural framing and columns: groups the members matching a filter by comments, mark, type, usage, level and/or category, and reports each group's count, bottom and top elevation ranges (bounding box), total framing length and element ids, in the wire unit (mm on metric projects, decimal feet on imperial). " +
       "Use it after create_beams / create_structural_columns / modify_structural_members to verify quantities, types, usage and that beam undersides meet post tops.",
     {
       filter: structuralMemberFilterSchema,

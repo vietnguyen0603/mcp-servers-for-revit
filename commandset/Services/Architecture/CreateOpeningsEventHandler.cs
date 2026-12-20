@@ -43,10 +43,13 @@ namespace RevitMCPCommandSet.Services.Architecture
                         throw new ArgumentException($"Unknown kind '{kind}' (shaft, wall, floor).");
                 }
                 result.AddFirst(new JProperty("kind", kind));
+                if (ctx.Units.IsImperial) result["units"] = "ft";
                 return result;
             });
-            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} openings.",
-                DocumentationUtils.Summarize(results));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (ctx.Units.IsImperial)
+                summary["units"] = "ft";
+            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} openings.", summary);
         }
 
         private static CurveArray ToCurveArray(CurveLoop loop)
@@ -65,22 +68,22 @@ namespace RevitMCPCommandSet.Services.Architecture
             var warnings = new List<string>();
             var baseLevel = FoundationModelUtils.ResolveLevel(ctx, item["baseLevel"], warnings, out var baseExtra, "baseLevel");
             var topLevel = FoundationModelUtils.ResolveLevel(ctx, item["topLevel"], warnings, out var topExtra, "topLevel");
-            var baseOffset = FoundationModelUtils.ToFeet(item.Value<double?>("baseOffset") ?? 0) + baseExtra;
-            var topOffset = FoundationModelUtils.ToFeet(item.Value<double?>("topOffset") ?? 0) + topExtra;
+            var baseOffset = ctx.In(item.Value<double?>("baseOffset") ?? 0) + baseExtra;
+            var topOffset = ctx.In(item.Value<double?>("topOffset") ?? 0) + topExtra;
             var bottom = baseLevel.Elevation + baseOffset;
             var top = topLevel.Elevation + topOffset;
             if (top - bottom < 10 * Tolerance)
                 throw new ArgumentException(
-                    $"Shaft top ({FoundationModelUtils.ToMm(top)} mm) must be above its bottom ({FoundationModelUtils.ToMm(bottom)} mm).");
+                    $"Shaft top ({ctx.Out(top)} {ctx.U}) must be above its bottom ({ctx.Out(bottom)} {ctx.U}).");
             if (topLevel.Elevation < baseLevel.Elevation - Tolerance)
                 throw new ArgumentException($"topLevel '{topLevel.Name}' is below baseLevel '{baseLevel.Name}'.");
 
-            var loop = FoundationModelUtils.LoopFromPoints(item["boundary"] as JArray, baseLevel.Elevation, "boundary");
+            var loop = FoundationModelUtils.LoopFromPoints(ctx, item["boundary"] as JArray, baseLevel.Elevation, "boundary");
             var opening = doc.Create.NewOpening(baseLevel, topLevel, ToCurveArray(loop))
                           ?? throw new InvalidOperationException("Revit did not create the shaft opening.");
 
-            SetLength(opening, baseOffset, warnings, "base offset", BuiltInParameter.WALL_BASE_OFFSET, "Base Offset");
-            SetLength(opening, topOffset, warnings, "top offset", BuiltInParameter.WALL_TOP_OFFSET, "Top Offset");
+            SetLength(ctx, opening, baseOffset, warnings, "base offset", BuiltInParameter.WALL_BASE_OFFSET, "Base Offset");
+            SetLength(ctx, opening, topOffset, warnings, "top offset", BuiltInParameter.WALL_TOP_OFFSET, "Top Offset");
             FoundationModelUtils.SetMark(ctx, opening, item, warnings);
             doc.Regenerate();
 
@@ -91,15 +94,15 @@ namespace RevitMCPCommandSet.Services.Architecture
                 ["baseLevelName"] = baseLevel.Name,
                 ["topLevelId"] = topLevel.Id.GetValue(),
                 ["topLevelName"] = topLevel.Name,
-                ["bottomElevationMm"] = FoundationModelUtils.ToMm(bottom),
-                ["topElevationMm"] = FoundationModelUtils.ToMm(top)
+                [ctx.Key("bottomElevationMm")] = ctx.Out(bottom),
+                [ctx.Key("topElevationMm")] = ctx.Out(top)
             };
             FoundationModelUtils.AddWarnings(result, warnings);
             return result;
         }
 
         /// <summary>Sets a length parameter by built-in id, falling back to the English name.</summary>
-        private static void SetLength(Element element, double feet, List<string> warnings, string what,
+        private static void SetLength(FoundationModelUtils.Context ctx, Element element, double feet, List<string> warnings, string what,
             BuiltInParameter builtIn, string name)
         {
             var parameter = element.get_Parameter(builtIn);
@@ -111,7 +114,7 @@ namespace RevitMCPCommandSet.Services.Architecture
                 return;
             }
             if (Math.Abs(feet) > 1e-9)
-                warnings.Add($"Could not set the {what} ({FoundationModelUtils.ToMm(feet)} mm).");
+                warnings.Add($"Could not set the {what} ({ctx.Out(feet)} {ctx.U}).");
         }
 
         // ---------------------------------------------------------------- wall
@@ -120,17 +123,17 @@ namespace RevitMCPCommandSet.Services.Architecture
         {
             var doc = ctx.Doc;
             var warnings = new List<string>();
-            var width = FoundationModelUtils.ToFeet(item.Value<double?>("width") ?? throw new ArgumentException("'width' is required (mm)."));
-            var height = FoundationModelUtils.ToFeet(item.Value<double?>("height") ?? throw new ArgumentException("'height' is required (mm)."));
+            var width = ctx.In(item.Value<double?>("width") ?? throw new ArgumentException($"'width' is required ({ctx.U})."));
+            var height = ctx.In(item.Value<double?>("height") ?? throw new ArgumentException($"'height' is required ({ctx.U})."));
             if (width <= 0 || height <= 0)
-                throw new ArgumentException("'width' and 'height' must be positive (mm).");
-            var sill = FoundationModelUtils.ToFeet(item.Value<double?>("sillHeight") ?? 0);
+                throw new ArgumentException($"'width' and 'height' must be positive ({ctx.U}).");
+            var sill = ctx.In(item.Value<double?>("sillHeight") ?? 0);
 
             Level level = null;
             double levelExtra = 0;
             if (item["level"] != null && item["level"].Type != JTokenType.Null)
                 level = FoundationModelUtils.ResolveLevel(ctx, item["level"], warnings, out levelExtra);
-            var point = item["point"] is JObject p && p.HasValues ? FoundationModelUtils.ReadXY(p, 0, "point") : null;
+            var point = item["point"] is JObject p && p.HasValues ? FoundationModelUtils.ReadXY(ctx, p, 0, "point") : null;
 
             Wall wall;
             var wallId = DocumentationUtils.ReadId(item, "wallId");
@@ -143,11 +146,13 @@ namespace RevitMCPCommandSet.Services.Architecture
             {
                 if (level == null || point == null)
                     throw new ArgumentException("Give wallId, or point and level to find the host wall.");
-                var radius = FoundationModelUtils.ToFeet(item.Value<double?>("searchRadius") ?? 1000);
+                var radius = item.Value<double?>("searchRadius") is double requestedRadius
+                    ? ctx.In(requestedRadius)
+                    : FoundationModelUtils.ToFeet(1000);
                 var midHeight = level.Elevation + levelExtra + sill + height / 2;
                 wall = FindWall(doc, point, midHeight, radius, level)
                        ?? throw new ArgumentException(
-                           $"No straight wall within {FoundationModelUtils.ToMm(radius)} mm of ({FoundationModelUtils.ToMm(point.X)}, {FoundationModelUtils.ToMm(point.Y)}) spans the opening height on '{level.Name}'.");
+                           $"No straight wall within {ctx.Out(radius)} {ctx.U} of ({ctx.Out(point.X)}, {ctx.Out(point.Y)}) spans the opening height on '{level.Name}'.");
             }
 
             var line = (wall.Location as LocationCurve)?.Curve as Line
@@ -163,7 +168,7 @@ namespace RevitMCPCommandSet.Services.Architecture
                 along = (flat - start).DotProduct(direction);
                 var distance = (start + direction * along).DistanceTo(flat);
                 if (distance > wall.Width / 2 + Tolerance)
-                    warnings.Add($"point is {FoundationModelUtils.ToMm(distance)} mm from the wall line; projected onto it.");
+                    warnings.Add($"point is {ctx.Out(distance)} {ctx.U} from the wall line; projected onto it.");
             }
             else
             {
@@ -201,10 +206,10 @@ namespace RevitMCPCommandSet.Services.Architecture
             {
                 ["id"] = opening.Id.GetValue(),
                 ["hostId"] = wall.Id.GetValue(),
-                ["centre"] = new JObject { ["x"] = FoundationModelUtils.ToMm(centre.X), ["y"] = FoundationModelUtils.ToMm(centre.Y) },
-                ["bottomElevationMm"] = FoundationModelUtils.ToMm(bottom),
-                ["topElevationMm"] = FoundationModelUtils.ToMm(bottom + height),
-                ["sillAboveWallBaseMm"] = FoundationModelUtils.ToMm(bottom - wallBase)
+                ["centre"] = new JObject { ["x"] = ctx.Out(centre.X), ["y"] = ctx.Out(centre.Y) },
+                [ctx.Key("bottomElevationMm")] = ctx.Out(bottom),
+                [ctx.Key("topElevationMm")] = ctx.Out(bottom + height),
+                [ctx.Key("sillAboveWallBaseMm")] = ctx.Out(bottom - wallBase)
             };
             FoundationModelUtils.AddWarnings(result, warnings);
             return result;
@@ -278,20 +283,20 @@ namespace RevitMCPCommandSet.Services.Architecture
                 XYZ point;
                 if (item["point"] is JObject p && p.HasValues)
                 {
-                    point = FoundationModelUtils.ReadXY(p, z, "point");
+                    point = FoundationModelUtils.ReadXY(ctx, p, z, "point");
                 }
                 else
                 {
-                    var polygon = FoundationModelUtils.Polygon2D(FoundationModelUtils.LoopFromPoints(boundary, z, "boundary"));
+                    var polygon = FoundationModelUtils.Polygon2D(FoundationModelUtils.LoopFromPoints(ctx, boundary, z, "boundary"));
                     var centroid = FoundationModelUtils.Centroid(polygon);
                     point = new XYZ(centroid.U, centroid.V, z);
                 }
                 floor = FindFloor(doc, level, point, warnings)
                         ?? throw new ArgumentException(
-                            $"No floor on '{level.Name}' at ({FoundationModelUtils.ToMm(point.X)}, {FoundationModelUtils.ToMm(point.Y)}).");
+                            $"No floor on '{level.Name}' at ({ctx.Out(point.X)}, {ctx.Out(point.Y)}) {ctx.U}.");
             }
 
-            var loop = FoundationModelUtils.LoopFromPoints(boundary, z, "boundary");
+            var loop = FoundationModelUtils.LoopFromPoints(ctx, boundary, z, "boundary");
             var perpendicular = item.Value<bool?>("perpendicular") ?? true;
             var opening = doc.Create.NewOpening(floor, ToCurveArray(loop), perpendicular)
                           ?? throw new InvalidOperationException("Revit did not create the floor opening.");

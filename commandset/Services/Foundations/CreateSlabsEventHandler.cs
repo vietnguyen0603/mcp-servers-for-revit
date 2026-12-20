@@ -25,8 +25,10 @@ namespace RevitMCPCommandSet.Services.Foundations
                     throw new ArgumentException("Each slab must be an object.");
                 return CreateFromItem(ctx, slab, "offset", slab.Value<bool?>("foundation") ?? false);
             });
-            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} slabs.",
-                DocumentationUtils.Summarize(results));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (ctx.Units.IsImperial)
+                summary["units"] = "ft";
+            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} slabs.", summary);
         }
 
         /// <summary>Creates one slab from its JSON item; shared with create_foundations (capSlab).</summary>
@@ -35,25 +37,26 @@ namespace RevitMCPCommandSet.Services.Foundations
             var doc = ctx.Doc;
             var warnings = new List<string>();
             var level = FoundationModelUtils.ResolveLevel(ctx, item["level"], warnings, out var extraOffset);
-            var offset = FoundationModelUtils.ToFeet(item.Value<double?>(offsetField) ?? 0) + extraOffset;
+            var offset = ctx.In(item.Value<double?>(offsetField) ?? 0) + extraOffset;
             var structural = item.Value<bool?>("structural") ?? true;
             var type = FoundationModelUtils.ResolveSlabType(ctx, item, foundation, warnings);
 
             var z = level.Elevation;
-            var outer = FoundationModelUtils.ReadOuterLoop(item, z);
-            var openings = FoundationModelUtils.ReadOpenings(item, z);
+            var outer = FoundationModelUtils.ReadOuterLoop(ctx, item, z);
+            var openings = FoundationModelUtils.ReadOpenings(ctx, item, z);
 
             Line slopeArrow = null;
             double slope = 0;
             if (item["slopeArrow"] is JObject arrow && arrow.HasValues)
             {
-                var start = FoundationModelUtils.ReadXY(arrow["start"], z, "slopeArrow.start");
-                var end = FoundationModelUtils.ReadXY(arrow["end"], z, "slopeArrow.end");
+                var start = FoundationModelUtils.ReadXY(ctx, arrow["start"], z, "slopeArrow.start");
+                var end = FoundationModelUtils.ReadXY(ctx, arrow["end"], z, "slopeArrow.end");
                 var run = start.DistanceTo(end);
                 if (run < 10 / 304.8)
                     throw new ArgumentException("slopeArrow is shorter than 10 mm.");
-                var rise = FoundationModelUtils.ToFeet(arrow.Value<double?>("riseMm")
-                                                       ?? throw new ArgumentException("slopeArrow.riseMm is required."));
+                // riseMm (or rise) is a model length in the wire unit.
+                var rise = ctx.In(arrow.Value<double?>("riseMm") ?? arrow.Value<double?>("rise")
+                                  ?? throw new ArgumentException($"slopeArrow.riseMm is required ({ctx.U})."));
                 slopeArrow = Line.CreateBound(start, end);
                 slope = rise / run;
             }
@@ -89,9 +92,9 @@ namespace RevitMCPCommandSet.Services.Foundations
                     ["id"] = zoneFloor.Id.GetValue(),
                     ["typeId"] = zone.Type.Id.GetValue(),
                     ["typeName"] = zone.Type.Name,
-                    ["thicknessMm"] = FoundationModelUtils.TypeThicknessMm(zone.Type),
-                    ["offsetMm"] = FoundationModelUtils.ToMm(zone.Offset),
-                    ["topElevationMm"] = FoundationModelUtils.ToMm(level.Elevation + zone.Offset)
+                    [ctx.Key("thicknessMm")] = ctx.Out(FoundationModelUtils.TypeThicknessFeet(zone.Type)),
+                    [ctx.Key("offsetMm")] = ctx.Out(zone.Offset),
+                    [ctx.Key("topElevationMm")] = ctx.Out(level.Elevation + zone.Offset)
                 });
             }
 
@@ -112,16 +115,17 @@ namespace RevitMCPCommandSet.Services.Foundations
                 ["category"] = floor.Category?.Name,
                 ["typeId"] = type.Id.GetValue(),
                 ["typeName"] = type.Name,
-                ["thicknessMm"] = FoundationModelUtils.TypeThicknessMm(type),
+                [ctx.Key("thicknessMm")] = ctx.Out(FoundationModelUtils.TypeThicknessFeet(type)),
                 ["levelId"] = level.Id.GetValue(),
                 ["levelName"] = level.Name,
-                ["offsetMm"] = FoundationModelUtils.ToMm(offset),
-                ["topElevationMm"] = FoundationModelUtils.ToMm(level.Elevation + offset),
+                [ctx.Key("offsetMm")] = ctx.Out(offset),
+                [ctx.Key("topElevationMm")] = ctx.Out(level.Elevation + offset),
                 ["openings"] = openings.Count,
                 ["areaM2"] = FoundationModelUtils.AreaM2(floor)
             };
             if (zoneResults.Count > 0) result["zones"] = zoneResults;
             if (dropResults.Count > 0) result["dropPanels"] = dropResults;
+            if (ctx.Units.IsImperial) result["units"] = "ft";
             FoundationModelUtils.AddWarnings(result, warnings);
             return result;
         }
@@ -147,7 +151,7 @@ namespace RevitMCPCommandSet.Services.Foundations
             {
                 if (!(array[i] is JObject zoneItem))
                     throw new ArgumentException($"zones[{i}] must be an object.");
-                var loop = FoundationModelUtils.LoopFromPoints(zoneItem["boundary"] as JArray, z, $"zones[{i}].boundary");
+                var loop = FoundationModelUtils.LoopFromPoints(ctx, zoneItem["boundary"] as JArray, z, $"zones[{i}].boundary");
                 var polygon = FoundationModelUtils.Polygon2D(loop);
                 var problem = FoundationModelUtils.InnerLoopProblem(polygon, outerPolygon, occupied);
                 if (problem != null)
@@ -169,7 +173,7 @@ namespace RevitMCPCommandSet.Services.Foundations
                     Loop = loop,
                     Polygon = polygon,
                     Type = type,
-                    Offset = zoneOffset.HasValue ? FoundationModelUtils.ToFeet(zoneOffset.Value) + extraOffset : slabOffset
+                    Offset = zoneOffset.HasValue ? ctx.In(zoneOffset.Value) + extraOffset : slabOffset
                 });
                 occupied.Add(new KeyValuePair<string, List<UV>>($"zones[{i}]", polygon));
             }
@@ -194,11 +198,11 @@ namespace RevitMCPCommandSet.Services.Foundations
             {
                 if (!(array[i] is JObject panel))
                     throw new ArgumentException($"dropPanels[{i}] must be an object.");
-                var depthMm = panel.Value<double?>("depth") ?? throw new ArgumentException($"dropPanels[{i}].depth is required.");
-                if (depthMm <= 0)
-                    throw new ArgumentException($"dropPanels[{i}].depth must be positive (mm).");
+                var depth = panel.Value<double?>("depth") ?? throw new ArgumentException($"dropPanels[{i}].depth is required.");
+                if (depth <= 0)
+                    throw new ArgumentException($"dropPanels[{i}].depth must be positive ({ctx.U}).");
 
-                var loop = FoundationModelUtils.LoopFromPoints(panel["boundary"] as JArray, z, $"dropPanels[{i}].boundary");
+                var loop = FoundationModelUtils.LoopFromPoints(ctx, panel["boundary"] as JArray, z, $"dropPanels[{i}].boundary");
                 var polygon = FoundationModelUtils.Polygon2D(loop);
                 if (!FoundationModelUtils.PolygonWithin(polygon, outerPolygon))
                     warnings.Add($"dropPanels[{i}] is not fully inside the slab boundary.");
@@ -214,13 +218,13 @@ namespace RevitMCPCommandSet.Services.Foundations
 
                 var typeItem = panel["typeId"] != null || panel["typeName"] != null
                     ? panel
-                    : new JObject { ["thickness"] = depthMm };
+                    : new JObject { ["thickness"] = depth };
                 var typeWarnings = new List<string>();
                 var type = FoundationModelUtils.ResolveSlabType(ctx, typeItem, foundation, typeWarnings);
                 warnings.AddRange(typeWarnings.Select(w => $"dropPanels[{i}]: {w}"));
-                var thicknessMm = FoundationModelUtils.TypeThicknessMm(type);
-                if (Math.Abs(thicknessMm - depthMm) > 0.5)
-                    warnings.Add($"dropPanels[{i}]: type '{type.Name}' is {thicknessMm} mm, not the requested depth {depthMm} mm.");
+                var thickness = ctx.Out(FoundationModelUtils.TypeThicknessFeet(type));
+                if (Math.Abs(FoundationModelUtils.TypeThicknessFeet(type) - ctx.In(depth)) > FoundationModelUtils.ToFeet(0.5))
+                    warnings.Add($"dropPanels[{i}]: type '{type.Name}' is {thickness} {ctx.U}, not the requested depth {depth} {ctx.U}.");
 
                 var hostTop = host?.Offset ?? slabOffset;
                 var hostThickness = FoundationModelUtils.TypeThicknessFeet(host?.Type ?? slabType);
@@ -235,10 +239,10 @@ namespace RevitMCPCommandSet.Services.Foundations
                     ["id"] = floor.Id.GetValue(),
                     ["typeId"] = type.Id.GetValue(),
                     ["typeName"] = type.Name,
-                    ["thicknessMm"] = thicknessMm,
-                    ["offsetMm"] = FoundationModelUtils.ToMm(top),
-                    ["topElevationMm"] = FoundationModelUtils.ToMm(level.Elevation + top),
-                    ["bottomElevationMm"] = FoundationModelUtils.ToMm(level.Elevation + top - FoundationModelUtils.TypeThicknessFeet(type))
+                    [ctx.Key("thicknessMm")] = thickness,
+                    [ctx.Key("offsetMm")] = ctx.Out(top),
+                    [ctx.Key("topElevationMm")] = ctx.Out(level.Elevation + top),
+                    [ctx.Key("bottomElevationMm")] = ctx.Out(level.Elevation + top - FoundationModelUtils.TypeThicknessFeet(type))
                 };
                 if (host != null) result["underZone"] = host.Index;
                 results.Add(result);

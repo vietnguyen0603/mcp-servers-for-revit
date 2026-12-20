@@ -70,10 +70,12 @@ namespace RevitMCPCommandSet.Services.Views
                 viewport.Rotation = DocumentationUtils.ParseEnum(rotation, ViewportRotation.None);
 
             JObject anchor = null;
-            if (ViewportUtils.TryReadAnchor(item, out var viewPoint, out var sheetPoint))
+            if (ViewportUtils.TryReadAnchor(doc, item, out var viewPoint, out var sheetPoint))
             {
                 doc.Regenerate();
                 anchor = ViewportUtils.Anchor(doc, viewport, viewPoint, sheetPoint);
+                if (WireUnits.Resolve(doc).IsImperial)
+                    anchor["viewPointUnits"] = "ft";
             }
 
             if (!string.IsNullOrWhiteSpace(detailNumber))

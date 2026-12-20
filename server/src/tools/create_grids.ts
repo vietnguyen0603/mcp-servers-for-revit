@@ -7,8 +7,8 @@ const gridName = z.string().min(1).max(64).describe("Grid name exactly as shown 
 const lineGrid = z
   .object({
     name: gridName,
-    start: point2Schema.describe("Start point (mm)"),
-    end: point2Schema.describe("End point (mm)"),
+    start: point2Schema.describe("Start point (wire unit)"),
+    end: point2Schema.describe("End point (wire unit)"),
   })
   .strict()
   .refine((g) => Math.hypot(g.end.x - g.start.x, g.end.y - g.start.y) >= 1, {
@@ -18,8 +18,8 @@ const lineGrid = z
 const arcGrid = z
   .object({
     name: gridName,
-    center: point2Schema.describe("Arc centre (mm)"),
-    radius: z.number().positive().finite().describe("Arc radius (mm)"),
+    center: point2Schema.describe("Arc centre (wire unit)"),
+    radius: z.number().positive().finite().describe("Arc radius (wire unit)"),
     startAngleDeg: z.number().finite().describe("Start angle in degrees, counter-clockwise from +X"),
     endAngleDeg: z.number().finite().describe("End angle in degrees (> startAngleDeg)"),
   })
@@ -40,9 +40,9 @@ export const gridAxisSchema = z
       .array(z.number().finite())
       .min(1)
       .max(200)
-      .describe("Positions in mm along the axis (X for direction 'x', Y for direction 'y'), e.g. [0, 10000, 20000, 30000, 42500]"),
-    from: z.number().finite().describe("Line start along the other axis (mm)"),
-    to: z.number().finite().describe("Line end along the other axis (mm)"),
+      .describe("Positions (wire unit) along the axis (X for direction 'x', Y for direction 'y'), e.g. [0, 10000, 20000, 30000, 42500]"),
+    from: z.number().finite().describe("Line start along the other axis (wire unit)"),
+    to: z.number().finite().describe("Line end along the other axis (wire unit)"),
   })
   .strict()
   .refine((a) => a.labels.length === a.positions.length, { message: "labels and positions must have the same length" })
@@ -53,14 +53,14 @@ export const verticalExtentsSchema = z
     z.enum(["allLevels", "none"]),
     z
       .object({
-        bottom: z.number().finite().describe("Bottom elevation in mm"),
-        top: z.number().finite().describe("Top elevation in mm"),
+        bottom: z.number().finite().describe("Bottom elevation (wire unit)"),
+        top: z.number().finite().describe("Top elevation (wire unit)"),
       })
       .strict()
       .refine((r) => r.top - r.bottom >= 1, { message: "top must be above bottom" }),
   ])
   .describe(
-    "Vertical (3D) extents of the grids: 'allLevels' (default) spans lowest level - 5000 mm to highest level + 5000 mm so the grids show in every plan; 'none' keeps Revit's default; {bottom, top} in mm"
+    "Vertical (3D) extents of the grids: 'allLevels' (default) spans lowest level - 5000 to highest level + 5000 (wire unit) so the grids show in every plan; 'none' keeps Revit's default; {bottom, top} in the wire unit"
   );
 
 type GridItem = z.infer<typeof gridItemSchema>;
@@ -81,9 +81,9 @@ export function registerCreateGridsTool(server: McpServer) {
   server.tool(
     "create_grids",
     "Create named structural/architectural grids from explicit lines or arcs, or from an axes table with irregular spacing (e.g. axes:[{direction:'x', labels:['1','2','3'], positions:[0,10000,20000], from:-5000, to:98000}, {direction:'y', labels:['A','B','C','C.5'], positions:[...], from:-5000, to:153000}]). " +
-      "Coordinates use the active wire unit (millimetres for metric projects, feet for imperial projects). Names are used exactly as given (C.5, E.8, ...). " +
+      "Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted). Names are used exactly as given (C.5, E.8, ...). " +
       "ifExists: 'skip' (default) keeps an existing grid with the same name, 'error' fails that item, 'replace' deletes and recreates it (this deletes dimensions and tags that referenced the old grid). " +
-      "Vertical extents default to all levels +/- 5000 mm (verticalExtents) - Revit's own default leaves grids invisible on most levels of a tall building. " +
+      "Vertical extents default to all levels +/- 5000 (verticalExtents) - Revit's own default leaves grids invisible on most levels of a tall building. " +
       "updateExtents:true also re-spans grids skipped because they exist; with no grids/axes it re-spans every grid in the model (fix for existing projects). " +
       "Each item reports id, name, created/skipped/replaced and verticalExtents. One undo step.",
     {

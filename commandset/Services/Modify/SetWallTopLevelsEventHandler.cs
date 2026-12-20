@@ -24,7 +24,7 @@ namespace RevitMCPCommandSet.Services.Modify
             if (mapping.Count == 0)
                 throw new ArgumentException("No level pairs: give 'mapping' or a 'suffix' that matches existing levels.");
 
-            var tolerance = units.ToInternal(parameters.Value<double?>("tolerance") ?? 25);
+            var tolerance = parameters.Value<double?>("tolerance") is double tol ? units.ToInternal(tol) : DocumentationUtils.MmToFeet(25);
             var function = parameters.Value<string>("wallFunction") ?? "interior";
             var walls = SelectWalls(doc, parameters, function);
 

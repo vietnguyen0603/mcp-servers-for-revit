@@ -38,7 +38,7 @@ namespace RevitMCPCommandSet.Services.Modify
             }
 
             if (token.Type != JTokenType.Integer && token.Type != JTokenType.Float)
-                throw new ArgumentException($"'{field}' must be a level name, level id or elevation in mm.");
+                throw new ArgumentException($"'{field}' must be a level name, level id or elevation (wire unit: mm metric, decimal feet imperial).");
 
             var value = token.Value<double>();
             if (token.Type == JTokenType.Integer && value > 0)
@@ -47,9 +47,11 @@ namespace RevitMCPCommandSet.Services.Modify
                 if (byId != null) return byId;
             }
 
-            var feet = value * FeetPerMm;
+            // A numeric elevation follows the wire unit of the levels' document.
+            var units = levels.Count > 0 ? WireUnits.Resolve(levels[0].Document) : null;
+            var feet = units?.ToInternal(value) ?? value * FeetPerMm;
             return levels.FirstOrDefault(l => Math.Abs(l.Elevation - feet) < LevelTolerance)
-                   ?? throw new ArgumentException($"{field}: no level with id or elevation {value} (mm).");
+                   ?? throw new ArgumentException($"{field}: no level with id or elevation {value} ({units?.WireUnit ?? "mm"}).");
         }
 
         /// <summary>

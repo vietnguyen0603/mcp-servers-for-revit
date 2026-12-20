@@ -50,7 +50,7 @@ describe("link_pdf tool", () => {
 
   it("documents active-wire-unit locations and rejects non-finite coordinates", () => {
     const tool = setup()("link_pdf");
-    expect(tool.description).toMatch(/active wire unit/);
+    expect(tool.description).toMatch(/wire unit/);
     expect(() => tool.parse({ path: "C:\\a\\b.pdf", location: { x: Infinity, y: 0 } })).toThrow();
     expect(() => tool.parse({ path: "C:\\a\\b.pdf", location: { x: 0, y: 0, z: 0 } })).toThrow();
   });

@@ -85,11 +85,11 @@ export function registerLayoutDetailSheetGridTool(server: McpServer) {
         .object({ min: point2Schema, max: point2Schema })
         .strict()
         .optional()
-        .describe("Inner border override in sheet mm (default: read from the title block family)"),
+        .describe("Inner border override in paper mm (default: read from the title block family)"),
       cols: z.number().int().min(1).max(8).default(4),
       rows: z.number().int().min(1).max(6).default(3),
-      pad: z.number().finite().min(0).max(50).default(4).describe("Clearance inside each block (mm)"),
-      gap: z.number().finite().min(0).max(50).default(3).describe("Gap between a drawing and its title (mm)"),
+      pad: z.number().finite().min(0).max(50).default(4).describe("Clearance inside each block (paper mm)"),
+      gap: z.number().finite().min(0).max(50).default(3).describe("Gap between a drawing and its title (paper mm)"),
       tries: z.number().int().min(0).max(5000).default(300).describe("Random orderings tried per series (more = tighter, slower)"),
       series: z
         .array(seriesSchema)

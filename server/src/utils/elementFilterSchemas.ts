@@ -31,7 +31,7 @@ export const levelListSchema = z
   .array(levelRefSchema)
   .min(1)
   .max(500)
-  .describe("Levels (name, id or elevation mm); an element matches when its base/reference level is one of them");
+  .describe("Levels (name, id or elevation in the wire unit); an element matches when its base/reference level is one of them");
 
 /** True when at least one filter that narrows the selection is given. */
 export function hasSelection(args: {

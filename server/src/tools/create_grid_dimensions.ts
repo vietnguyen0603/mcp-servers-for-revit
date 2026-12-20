@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { elementIdSchema, sendDocumentationCommand } from "../utils/documentationSchemas.js";
+import { wireLengthSchema } from "../utils/lengthInput.js";
 
 export function registerCreateGridDimensionsTool(server: McpServer) {
   server.tool(
     "create_grid_dimensions",
-    "Dimension grids in a plan, section or elevation view. Linear grids are grouped by direction (parallel within 0.5°), ordered across that direction, and dimensioned with a chain string (every grid) and an overall string (first to last grid) near the chosen grid end(s). Offsets are model millimetres measured inward from the grid end towards the model; the overall string sits overallOffsetMm closer to the grid end than the chain. Arc grids are skipped. By default a dimension is not created if one in the view already references exactly the same grids.",
+    "Dimension grids in a plan, section or elevation view. Linear grids are grouped by direction (parallel within 0.5°), ordered across that direction, and dimensioned with a chain string (every grid) and an overall string (first to last grid) near the chosen grid end(s). Offsets are model lengths (wire unit) measured inward from the grid end towards the model; the overall string sits overallOffsetMm closer to the grid end than the chain. Arc grids are skipped. By default a dimension is not created if one in the view already references exactly the same grids.",
     {
       viewId: elementIdSchema.optional().describe("Plan, section or elevation view (default active view)"),
       gridIds: z
@@ -19,18 +20,12 @@ export function registerCreateGridDimensionsTool(server: McpServer) {
         .optional()
         .default(true)
         .describe("Create an overall dimension from the first to the last grid (only for groups of 3+ grids when chain is on)"),
-      offsetMm: z
-        .number()
-        .finite()
+      offsetMm: wireLengthSchema
         .optional()
-        .default(1500)
-        .describe("Chain dimension line distance inward from the grid end, in model mm"),
-      overallOffsetMm: z
-        .number()
-        .finite()
+        .describe("Chain dimension line distance inward from the grid end (wire unit; the Mm name is historical; default 1500 mm)"),
+      overallOffsetMm: wireLengthSchema
         .optional()
-        .default(800)
-        .describe("Extra distance of the overall line beyond the chain, towards the grid end, in model mm"),
+        .describe("Extra distance of the overall line beyond the chain, towards the grid end (wire unit; default 800 mm)"),
       sides: z
         .array(z.enum(["Start", "End"]))
         .min(1)

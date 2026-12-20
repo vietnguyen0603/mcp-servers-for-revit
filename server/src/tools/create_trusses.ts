@@ -13,6 +13,7 @@ import {
 } from "../utils/framingSchemas.js";
 import { expandPlanArray } from "../utils/memberArrays.js";
 import { elementIdSchema } from "../utils/documentationSchemas.js";
+import { wireLengthSchema, wirePositiveLengthSchema } from "../utils/lengthInput.js";
 
 const framingTypeRefSchema = z
   .object({
@@ -26,13 +27,13 @@ const framingTypeRefSchema = z
 const trussArraySchema = z
   .object({
     count: z.number().int().min(1).max(500).optional().describe("Number of trusses including the first"),
-    spacing: z.number().finite().positive().optional().describe("Distance between trusses in mm"),
+    spacing: z.number().finite().positive().optional().describe("Distance between trusses (wire unit)"),
     distance: z
       .number()
       .finite()
       .positive()
       .optional()
-      .describe("Distance from the first to the last truss in mm (with spacing or count)"),
+      .describe("Distance from the first to the last truss (wire unit; with spacing or count)"),
     direction: z
       .union([z.enum(["left", "right"]), xySchema])
       .optional()
@@ -44,18 +45,18 @@ const trussArraySchema = z
 export const trussItemSchema = z
   .object({
     ...typeRefShape,
-    start: xySchema.describe("Start of the truss line (bearing chord) in plan, mm"),
-    end: xySchema.describe("End of the truss line in plan, mm"),
+    start: xySchema.describe("Start of the truss line (bearing chord) in plan (wire unit)"),
+    end: xySchema.describe("End of the truss line in plan (wire unit)"),
     level: levelRefSchema,
-    startOffset: z.number().finite().optional().describe("Start level offset in mm (default 0)"),
-    endOffset: z.number().finite().optional().describe("End level offset in mm (default startOffset)"),
+    startOffset: wireLengthSchema.optional().describe("Start level offset (wire unit; default 0)"),
+    endOffset: wireLengthSchema.optional().describe("End level offset (wire unit; default startOffset)"),
     workPlane: z
       .enum(["vertical", "level"])
       .optional()
       .describe("Sketch plane: the vertical plane through the line, or a horizontal plane at its height. Default vertical, falling back to horizontal"),
     bearingChord: z.enum(["top", "bottom"]).optional().describe("Chord that sits on the line (Bearing Chord)"),
     bearingJustification: z.enum(["top", "center", "bottom"]).optional().describe("Bearing Vertical Justification"),
-    height: z.number().finite().positive().optional().describe("Truss Height in mm (when the family allows it)"),
+    height: wirePositiveLengthSchema().optional().describe("Truss Height (wire unit; when the family allows it)"),
     rotationDeg: z.number().finite().optional().describe("Rotation Angle of the truss about its line, degrees"),
     memberTypes: z
       .object({
@@ -83,10 +84,10 @@ export type TrussItem = z.infer<typeof trussItemSchema>;
 export function registerCreateTrussesTool(server: McpServer) {
   server.tool(
     "create_trusses",
-    "Place structural trusses (Structural Trusses family types, e.g. Howe/Pratt/Warren or a custom 'Truss_12Panel') along plan lines on a level, in mm. " +
+    "Place structural trusses (Structural Trusses family types, e.g. Howe/Pratt/Warren or a custom 'Truss_12Panel') along plan lines on a level. " +
       "The line is the bearing chord; start/end offsets are z-offsets from the level (different values make a sloped truss line). Type by typeId or familyName + typeName - when no truss family is loaded, load one first with load_family (library folder 'Structural Trusses'). " +
       "Options: bearing chord top/bottom, bearing justification, truss height, rotation, chord/web framing types per truss or on the truss type, mark, comments. " +
-      "'array' makes parallel copies (count/spacing/distance, perpendicular left/right or a plan vector), e.g. 16 trusses at 6000 mm. Each truss reports id, member count and warnings; results carry source (item index) and copy for arrays. Big sets via dataFile.",
+      "'array' makes parallel copies (count/spacing/distance, perpendicular left/right or a plan vector), e.g. 16 trusses at 6000. Each truss reports id, member count and warnings; results carry source (item index) and copy for arrays. Big sets via dataFile. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial; unit strings like 11'-4\" or 300mm accepted).",
     {
       trusses: z.array(trussItemSchema).max(MAX_INLINE_ITEMS).optional().describe("Trusses to place"),
       ...bulkInputShape,

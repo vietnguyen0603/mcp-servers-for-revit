@@ -48,10 +48,13 @@ namespace RevitMCPCommandSet.Services.Foundations
                         throw new ArgumentException($"Unknown kind '{kind}' (isolated, pile, capSlab, line).");
                 }
                 result.AddFirst(new JProperty("kind", kind));
+                if (ctx.Units.IsImperial && result["units"] == null) result["units"] = "ft";
                 return result;
             }, () => lines.Prepare(items), lines.Cleanup);
-            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} foundations.",
-                DocumentationUtils.Summarize(results));
+            var summary = JObject.FromObject(DocumentationUtils.Summarize(results));
+            if (ctx.Units.IsImperial)
+                summary["units"] = "ft";
+            return Ok($"Created {results.Count(r => r.Value<bool>("success"))} of {results.Count} foundations.", summary);
         }
 
         private static JObject CreateIsolated(FoundationModelUtils.Context ctx, JObject item)
@@ -63,9 +66,9 @@ namespace RevitMCPCommandSet.Services.Foundations
                 warnings.Add($"'{symbol.FamilyName}' is in category '{symbol.Category?.Name}', not Structural Foundations.");
 
             var level = FoundationModelUtils.ResolveLevel(ctx, item["level"], warnings, out var extraOffset);
-            var offset = FoundationModelUtils.ToFeet(item.Value<double?>("topOffset") ?? 0) + extraOffset;
-            var x = FoundationModelUtils.ToFeet(RequireNumber(item, "x"));
-            var y = FoundationModelUtils.ToFeet(RequireNumber(item, "y"));
+            var offset = ctx.In(item.Value<double?>("topOffset") ?? 0) + extraOffset;
+            var x = ctx.In(RequireNumber(ctx, item, "x"));
+            var y = ctx.In(RequireNumber(ctx, item, "y"));
 
             var instance = doc.Create.NewFamilyInstance(new XYZ(x, y, 0), symbol, level, StructuralType.Footing)
                            ?? throw new InvalidOperationException("Revit did not place the footing.");
@@ -89,7 +92,7 @@ namespace RevitMCPCommandSet.Services.Foundations
                 ["familyName"] = symbol.FamilyName,
                 ["typeName"] = symbol.Name,
                 ["levelName"] = level.Name,
-                ["topElevationMm"] = FoundationModelUtils.ToMm(level.Elevation + offset)
+                [ctx.Key("topElevationMm")] = ctx.Out(level.Elevation + offset)
             };
             FoundationModelUtils.AddWarnings(result, warnings);
             return result;
@@ -100,11 +103,11 @@ namespace RevitMCPCommandSet.Services.Foundations
             var doc = ctx.Doc;
             var warnings = new List<string>();
             var symbol = ResolveSymbol(ctx, item);
-            var x = FoundationModelUtils.ToFeet(RequireNumber(item, "x"));
-            var y = FoundationModelUtils.ToFeet(RequireNumber(item, "y"));
-            var length = FoundationModelUtils.ToFeet(RequireNumber(item, "length"));
+            var x = ctx.In(RequireNumber(ctx, item, "x"));
+            var y = ctx.In(RequireNumber(ctx, item, "y"));
+            var length = ctx.In(RequireNumber(ctx, item, "length"));
             if (length <= 0)
-                throw new ArgumentException("'length' must be positive (mm).");
+                throw new ArgumentException($"'length' must be positive ({ctx.U}).");
 
             var top = ResolvePileTop(ctx, item, warnings);
             var bottom = top - length;
@@ -121,7 +124,7 @@ namespace RevitMCPCommandSet.Services.Foundations
                 var footing = IsolatedFootingOver(ctx, x, y, top);
                 if (footing != null)
                     throw new ArgumentException(
-                        $"'{symbol.FamilyName}' is a structural column family; Revit would attach footing {footing.Id.GetValue()} to the pile bottom and drop it {FoundationModelUtils.ToMm(length)} mm. " +
+                        $"'{symbol.FamilyName}' is a structural column family; Revit would attach footing {footing.Id.GetValue()} to the pile bottom and drop it {ctx.Out(length)} {ctx.U}. " +
                         "Use a Structural Foundations pile family (e.g. 'Pile-Steel Pipe' via load_family, length = type parameter Depth/Length), or make the cap a capSlab.");
                 instance = doc.Create.NewFamilyInstance(new XYZ(x, y, level.Elevation), symbol, level, StructuralType.Column)
                            ?? throw new InvalidOperationException("Revit did not place the pile.");
@@ -137,7 +140,7 @@ namespace RevitMCPCommandSet.Services.Foundations
                 instance = doc.Create.NewFamilyInstance(new XYZ(x, y, 0), symbol, level, StructuralType.Footing)
                            ?? throw new InvalidOperationException("Revit did not place the pile.");
                 SetLevelOffset(instance, top - level.Elevation, warnings);
-                SetPileLength(instance, symbol, length, item.Value<string>("lengthParameter"), warnings);
+                SetPileLength(ctx, instance, symbol, length, item.Value<string>("lengthParameter"), warnings);
                 placedAs = "foundation";
             }
             else
@@ -164,8 +167,8 @@ namespace RevitMCPCommandSet.Services.Foundations
                 ["familyName"] = symbol.FamilyName,
                 ["typeName"] = symbol.Name,
                 ["levelName"] = level.Name,
-                ["topElevationMm"] = FoundationModelUtils.ToMm(top),
-                ["bottomElevationMm"] = FoundationModelUtils.ToMm(bottom)
+                [ctx.Key("topElevationMm")] = ctx.Out(top),
+                [ctx.Key("bottomElevationMm")] = ctx.Out(bottom)
             };
             FoundationModelUtils.AddWarnings(result, warnings);
             return result;
@@ -179,9 +182,9 @@ namespace RevitMCPCommandSet.Services.Foundations
             return CreateSlabsEventHandler.CreateFromItem(ctx, slab, "topOffset", true);
         }
 
-        private static double RequireNumber(JObject item, string name)
+        private static double RequireNumber(FoundationModelUtils.Context ctx, JObject item, string name)
         {
-            return item.Value<double?>(name) ?? throw new ArgumentException($"'{name}' is required (mm).");
+            return item.Value<double?>(name) ?? throw new ArgumentException($"'{name}' is required ({ctx.U}).");
         }
 
         /// <summary>typeId, or familyName (+ typeName, default the first type); cached per call.</summary>
@@ -231,7 +234,7 @@ namespace RevitMCPCommandSet.Services.Foundations
         {
             var topElevation = item.Value<double?>("topElevation");
             if (topElevation.HasValue)
-                return FoundationModelUtils.ToFeet(topElevation.Value);
+                return ctx.In(topElevation.Value);
 
             var id = DocumentationUtils.ReadId(item, "underFoundationId");
             if (id != null)
@@ -341,7 +344,7 @@ namespace RevitMCPCommandSet.Services.Foundations
         }
 
         /// <summary>Foundation-family piles: set an instance length parameter, else check the type's length.</summary>
-        private static void SetPileLength(FamilyInstance instance, FamilySymbol symbol, double length, string lengthParameter,
+        private static void SetPileLength(FoundationModelUtils.Context ctx, FamilyInstance instance, FamilySymbol symbol, double length, string lengthParameter,
             List<string> warnings)
         {
             // "Depth" before "Length": barrette families (create_family) use Width x Length for the plan section.
@@ -362,7 +365,7 @@ namespace RevitMCPCommandSet.Services.Foundations
                 if (parameter != null && parameter.StorageType == StorageType.Double)
                 {
                     if (Math.Abs(parameter.AsDouble() - length) > 1 / 304.8)
-                        warnings.Add($"Pile length is the type parameter '{name}' = {FoundationModelUtils.ToMm(parameter.AsDouble())} mm, not {FoundationModelUtils.ToMm(length)} mm; create a type per length with create_family_type.");
+                        warnings.Add($"Pile length is the type parameter '{name}' = {ctx.Out(parameter.AsDouble())} {ctx.U}, not {ctx.Out(length)} {ctx.U}; create a type per length with create_family_type.");
                     return;
                 }
             }

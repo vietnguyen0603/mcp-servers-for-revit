@@ -25,6 +25,22 @@ describe("createDetailConverter", () => {
     expect(feet.point({ x: 3, y: 1 })).toEqual({ x: 609.6, y: 0 });
   });
 
+  it("outputs decimal feet for an imperial wire unit; paper widths stay mm", () => {
+    const inches = createDetailConverter({ units: "in", wireUnit: "ft" });
+    expect(inches.wireUnit).toBe("ft");
+    expect(inches.point({ x: 12, y: -6 })).toEqual({ x: 1, y: -0.5 });
+    expect(inches.point({ x: "2'-9\"", y: "300mm" })).toEqual({ x: 2.75, y: 0.984252 });
+    expect(inches.length(3)).toBe(0.25);
+    expect(inches.paperWidth(40)).toBe(40);
+    expect(inches.paperWidth('3"')).toBe(76.2);
+    const mm = createDetailConverter({ units: "mm", wireUnit: "ft", snapIn: 1 });
+    expect(mm.point({ x: 310, y: 0 })).toEqual({ x: 1, y: 0 });
+    const px = createDetailConverter({ units: "px", scale: 12, origin: { x: 500, y: 2000 }, wireUnit: "ft" });
+    expect(px.point({ x: 1500, y: 2000 })).toEqual({ x: 6, y: 0 });
+    expect(px.paperWidth(DEFAULT_PX_PER_PAPER_INCH)).toBeCloseTo(25.4, 6);
+    expect(createDetailConverter({ units: "in", wireUnit: "mm" }).point({ x: 12, y: 0 })).toEqual({ x: 304.8, y: 0 });
+  });
+
   it("converts image pixels with the view scale and flips y", () => {
     // 7000 px / 42" sheet, 1" = 1'-0" (scale 12): 1000 px = 6" paper = 72" real.
     const c = createDetailConverter({ units: "px", scale: 12, origin: { x: 500, y: 2000 } });

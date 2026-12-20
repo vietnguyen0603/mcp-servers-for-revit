@@ -22,5 +22,5 @@ export const queryElementsSchema = z.object(queryElementsShape);
 export type QueryElementsArgs = z.infer<typeof queryElementsSchema>;
 
 export function registerQueryElementsTool(server: McpServer) {
-  server.tool("query_elements", "Read-only element survey with all distances and coordinates in the active wire unit (millimetres for metric projects, feet for imperial projects). Use sort plus includeGeometry to get deterministic ids for beam naming, then call set_parameters to assign marks (query sorted ids then set_parameters). Returns records, paging totals, optional groups and aggregates.", queryElementsShape, async (args) => sendDocumentationCommand("query_elements", args, 120000));
+  server.tool("query_elements", "Read-only element survey. Model lengths use the wire unit (mm on metric projects, decimal feet on imperial). Use sort plus includeGeometry to get deterministic ids for beam naming, then call set_parameters to assign marks (query sorted ids then set_parameters). Returns records, paging totals, optional groups and aggregates.", queryElementsShape, async (args) => sendDocumentationCommand("query_elements", args, 120000));
 }

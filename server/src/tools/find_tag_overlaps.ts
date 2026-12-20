@@ -21,7 +21,7 @@ export function registerFindTagOverlapsTool(server: McpServer) {
         .max(100)
         .optional()
         .default(0)
-        .describe("Clearance on paper in mm; extents closer than this count as overlapping"),
+        .describe("Clearance (paper mm); extents closer than this count as overlapping"),
       includeModelElements: z
         .boolean()
         .optional()

@@ -9,9 +9,9 @@ const style = z.object(styleTagFamiliesShape).strict();
 const tag = z.object(tagElementsShape).strict();
 
 describe("snap_to_grid schema", () => {
-  it("defaults to a 50 mm grid-relative dry run", () => {
+  it("defaults to a grid-relative dry run (length defaults come from C#)", () => {
     const parsed = snap.parse({ categories: ["StructuralColumns"] });
-    expect(parsed).toMatchObject({ axes: "grid", stepMm: 50, maxShiftMm: 30, maxGridDistanceMm: 5000, wallMode: "run", dryRun: true });
+    expect(parsed).toMatchObject({ axes: "grid", wallMode: "run", dryRun: true });
   });
 
   it("accepts the wall modes and rejects unknown ones", () => {

@@ -37,7 +37,7 @@ export const pdfExtractSchema = {
     ])
     .optional()
     .describe(
-      "Page -> model mm. Either two points {pointA:{pdf:{x,y},model:{x,y}}, pointB:...} (PDF points, top-left origin, y down; scale+rotation+offset) or automatic {grids:{x:{...},y:{...}}} which finds the grid bubbles and fits scale+offset (returns residuals). Required for every mode except grids/text."
+      "Page -> model mm (always give model coords in mm; all thresholds and output are mm, NOT the project wire unit). Either two points {pointA:{pdf:{x,y},model:{x,y}}, pointB:...} (PDF points, top-left origin, y down; scale+rotation+offset) or automatic {grids:{x:{...},y:{...}}} which finds the grid bubbles and fits scale+offset (returns residuals). Required for every mode except grids/text."
     ),
   box: z
     .object({ minX: z.number().finite(), minY: z.number().finite(), maxX: z.number().finite(), maxY: z.number().finite() })
@@ -127,7 +127,7 @@ const INLINE_LIMIT = 120_000;
 export function registerPdfExtractTool(server: McpServer) {
   server.tool(
     "pdf_extract",
-    "Read a vector structural drawing PDF page and return model coordinates in mm (read-only; runs in the MCP server, no Revit call). " +
+    "Read a vector structural drawing PDF page and return model coordinates in mm (read-only; runs in the MCP server, no Revit call). Output is always mm, not the wire unit: on imperial (feet) projects divide by 304.8 or pass strings like \"300mm\" to create_* tools. " +
       "Calibrate with two points or automatically from grid bubbles ({grids:{x:{A2:0,E2:54400},y:{'5':0,'2':28000}}}), then extract: grids (labelled lines incl. inclined), text, cuts (columns with b/h/rotation/mark and walls as centre lines + thickness from gray section fills), " +
       "beams (labels like L5-18.HB6-2000x450 or schedule names -> start/end between parallel edges), slabOutline (+area), openings (dashed-X rectangles), rects (e.g. barrettes). " +
       "Use outFile for big results. Feed the output to create_grids / create_structural_columns / create_beams / create_slabs.",
