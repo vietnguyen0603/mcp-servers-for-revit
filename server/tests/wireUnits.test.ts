@@ -31,6 +31,17 @@ describe("getWireUnits", () => {
     await expect(getWireUnits(client as any)).resolves.toMatchObject({ wireUnit: "ft", imperial: true });
   });
 
+  it("falls back to get_document_info units when get_wire_units is not registered", async () => {
+    const client = {
+      sendCommand: vi.fn(async (command: string) => {
+        if (command === "get_wire_units") throw new Error("Method 'get_wire_units' not found");
+        return { Success: true, Message: "Document.", Response: { title: "Lot 5", units: "ft" } };
+      }),
+    };
+    await expect(getWireUnits(client as any)).resolves.toMatchObject({ wireUnit: "ft", imperial: true });
+    expect(client.sendCommand).toHaveBeenCalledWith("get_document_info", {});
+  });
+
   it("uses metric units when discovery fails or returns an invalid contract", async () => {
     const missing = { sendCommand: vi.fn().mockRejectedValue(new Error("method not found")) };
     const invalid = { sendCommand: vi.fn().mockResolvedValue({ wireUnit: "yards" }) };
