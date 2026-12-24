@@ -40,6 +40,9 @@ describe("annotation QA and rebar tools", () => {
       viewId: 12,
       toleranceMm: 0,
       includeModelElements: false,
+      checkLeaders: true,
+      maxLeaderLengthMm: 75,
+      leaderEndToleranceMm: 1.5,
       maxPairs: 500,
     });
   });
@@ -50,6 +53,8 @@ describe("annotation QA and rebar tools", () => {
     expect(result.isError).toBe(true);
     expect(withRevitConnection).not.toHaveBeenCalled();
     expect(() => getTool("find_tag_overlaps").parse({ toleranceMm: -1 })).toThrow();
+    expect(() => getTool("find_tag_overlaps").parse({ maxLeaderLengthMm: -1 })).toThrow();
+    expect(() => getTool("find_tag_overlaps").parse({ leaderEndToleranceMm: 26 })).toThrow();
   });
 
   it("defaults delete_orphaned_tags to a dry run", async () => {

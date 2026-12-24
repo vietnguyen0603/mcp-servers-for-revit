@@ -320,7 +320,7 @@ namespace RevitMCPCommandSet.Services.Library
                     continue;
                 var paperMmPerFoot = DocumentationUtils.MmPerFoot / Math.Max(1, view.Scale);
                 var byId = notes.ToDictionary(n => n.Id.GetValue());
-                var extents = notes.Select(n => FindTagOverlapsEventHandler.Extent.Of(n, view, 0))
+                var extents = notes.Select(n => FindTagOverlapsEventHandler.Extent.OfAnnotation(n, view, 0))
                     .Where(x => x != null).ToList();
                 var pairs = new List<(FindTagOverlapsEventHandler.Extent a, FindTagOverlapsEventHandler.Extent b, double area)>();
                 FindTagOverlapsEventHandler.Sweep(extents, extents, true, pairs);

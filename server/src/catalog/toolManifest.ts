@@ -423,7 +423,11 @@ export const TOOL_MANIFEST: Record<string, ToolManifestEntry> = {
     readOnly: false,
     keywords: ["spot elevation", "spot coordinate", "level", "top of beam", "drafting"],
   },
-  find_tag_overlaps: { catalogs: ["annotate"], readOnly: true, keywords: ["tag", "overlap", "clash", "cleanup", "qa"] },
+  find_tag_overlaps: {
+    catalogs: ["annotate"],
+    readOnly: true,
+    keywords: ["tag", "overlap", "clash", "cleanup", "qa", "leader", "loose end", "dimension crossing"],
+  },
   delete_orphaned_tags: {
     catalogs: ["annotate"],
     readOnly: false,

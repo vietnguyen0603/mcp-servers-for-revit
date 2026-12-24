@@ -320,8 +320,9 @@
     },
     {
       "commandName": "find_tag_overlaps",
-      "description": "Report overlapping tags and annotations in a view",
-      "assemblyPath": "RevitMCPCommandSet.dll"
+      "description": "Report annotation overlaps and leader QA issues in a view",
+      "assemblyPath": "RevitMCPCommandSet.dll",
+      "transactionMode": "none"
     },
     {
       "commandName": "delete_orphaned_tags",

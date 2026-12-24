@@ -5,7 +5,7 @@ import { elementIdSchema, sendDocumentationCommand } from "../utils/documentatio
 export function registerFindTagOverlapsTool(server: McpServer) {
   server.tool(
     "find_tag_overlaps",
-    "Report overlapping annotations in one view, read-only. Compares the view-plane extents (bounding boxes) of tags, room tags and text notes by default, or of the given annotation categories, and optionally checks them against model elements. Returns overlapping pairs sorted by overlap area in paper square millimetres. Nothing is moved.",
+    "Read-only annotation QA for one view. Reports bounding-box overlaps and, by default, native leaders (and detail lines whose line style name contains 'leader' or 'arrow') that cross other leaders, text/tag boxes, or actual dimension lines, end loose, or exceed the requested paper length. Leader points use the project's normal wire unit; thresholds and measured leader values use paper millimetres. Nothing is moved.",
     {
       viewId: elementIdSchema.optional().describe("View to check (default active view)"),
       categories: z
@@ -32,6 +32,21 @@ export function registerFindTagOverlapsTool(server: McpServer) {
         .max(32)
         .optional()
         .describe("Model categories to check against when includeModelElements is true, e.g. OST_StructuralColumns"),
+      checkLeaders: z.boolean().optional().default(true).describe("Also check native leaders and detail lines drawn in a leader line style"),
+      maxLeaderLengthMm: z
+        .number()
+        .min(0)
+        .max(500)
+        .optional()
+        .default(75)
+        .describe("Maximum total leader polyline length in paper mm (finished details: median 29, 95% under 63)"),
+      leaderEndToleranceMm: z
+        .number()
+        .min(0)
+        .max(25)
+        .optional()
+        .default(1.5)
+        .describe("Paper-mm distance within which a leader end counts as touching visible geometry"),
       maxPairs: z.number().int().min(1).max(10000).optional().default(500).describe("Maximum pairs to return"),
     },
     async (args) => {

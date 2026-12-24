@@ -210,7 +210,7 @@ By default every tool is exposed up front. Set `REVIT_MCP_TOOL_MODE=dynamic` for
 | `create_grid_dimensions` | annotate, structure | Create grid chain and overall dimensions in a view |
 | `create_spot_elevations` | annotate, structure | Create spot elevations and spot coordinates on elements |
 | `get_dimension_details` | annotate, views | Read dimensions in a view or by id with values (mm and feet-inches) and their referenced elements |
-| `find_tag_overlaps` | annotate | Report overlapping tags and annotations in a view |
+| `find_tag_overlaps` | annotate | Report annotation overlaps plus crossed, loose and overlong native or leader-style detail-line leaders (read-only) |
 | `delete_orphaned_tags` | annotate | Delete tags that no longer reference an element |
 | `create_rebar_annotation` | annotate, structure | Create multi-rebar annotations and rebar tags |
 | `list_views` | views | List views, templates and view family types with their sheet placements |
