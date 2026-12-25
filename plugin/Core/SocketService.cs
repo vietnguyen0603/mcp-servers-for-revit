@@ -4,6 +4,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Diagnostics;
+using System.Reflection;
 using Autodesk.Revit.UI;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -21,11 +23,17 @@ namespace revit_mcp_plugin.Core
         private Thread _listenerThread;
         private volatile bool _isRunning;
         private int _port = 8080;
+        private int _preferredPort = 8080;
         private UIApplication _uiApp;
         private ICommandRegistry _commandRegistry;
         private ILogger _logger;
         private CommandExecutor _commandExecutor;
+        private readonly CommandGate _commandGate = new CommandGate();
+        private readonly ExternalEventDrainBarrier _drainBarrier = new ExternalEventDrainBarrier();
+        private SessionService _sessionService;
         private readonly object _statusLock = new object();
+        private readonly object _clientsLock = new object();
+        private readonly System.Collections.Generic.HashSet<TcpClient> _clients = new System.Collections.Generic.HashSet<TcpClient>();
         private ServiceStatus _status = new ServiceStatus(ServiceState.Stopped, 8080, 0, null, "Stopped; not listening.");
         private int _clientCount;
         private int _activeCommandCount;
@@ -47,6 +55,7 @@ namespace revit_mcp_plugin.Core
         {
             _commandRegistry = new RevitCommandRegistry();
             _logger = new Logger();
+            _sessionService = new SessionService(_logger);
         }
 
         public bool IsRunning => _isRunning;
@@ -63,7 +72,12 @@ namespace revit_mcp_plugin.Core
         public int Port
         {
             get => _port;
-            set => _port = value;
+            set
+            {
+                _preferredPort = value;
+                if (!_isRunning)
+                    _port = value;
+            }
         }
 
         // Initialization.
@@ -73,6 +87,7 @@ namespace revit_mcp_plugin.Core
 
             // Initialize ExternalEventManager
             ExternalEventManager.Instance.Initialize(uiApp, _logger);
+            _drainBarrier.Initialize(uiApp, _logger);
 
             // Get the current Revit version.
             var versionAdapter = new RevitMCPSDK.API.Utils.RevitVersionAdapter(_uiApp.Application);
@@ -94,9 +109,12 @@ namespace revit_mcp_plugin.Core
 
             int configuredPort = configManager.Config?.Settings?.Port ?? 8080;
             if (configuredPort >= 1 && configuredPort <= 65535)
-                _port = configuredPort;
+                _preferredPort = _port = configuredPort;
             else
+            {
+                _preferredPort = _port = 8080;
                 _logger.Warning("Invalid configured port {0}; using port 8080.", configuredPort);
+            }
 
             // Load command.
             CommandManager commandManager = new CommandManager(
@@ -113,11 +131,16 @@ namespace revit_mcp_plugin.Core
 
             try
             {
+                _port = _preferredPort;
                 PublishStatus(ServiceState.Starting, $"Starting on port {_port}.");
+                _listener = CreateListener();
+                _commandGate.Start();
                 _isRunning = true;
-                _listener = new TcpListener(IPAddress.Any, _port);
-                _listener.Start();
 
+                _sessionService.Start(_port,
+                    _uiApp.Application.VersionNumber,
+                    Assembly.GetExecutingAssembly().GetName().Version.ToString(),
+                    GetActiveDocumentName(), GetOpenDocumentNames());
                 _listenerThread = new Thread(ListenForClients)
                 {
                     IsBackground = true
@@ -128,16 +151,8 @@ namespace revit_mcp_plugin.Core
             }
             catch (Exception ex)
             {
-                _isRunning = false;
-                try
-                {
-                    _listener?.Stop();
-                }
-                catch
-                {
-                }
-                _listener = null;
-                string message = $"Unable to listen on port {_port}: {ex.Message}";
+                CleanupService();
+                string message = $"Unable to listen on preferred port and ports 8080-8089: {ex.Message}";
                 _logger.Error(message);
                 PublishStatus(ServiceState.Error, message);
                 return SocketStartResult.Failure(message);
@@ -146,28 +161,31 @@ namespace revit_mcp_plugin.Core
 
         public void Stop()
         {
-            if (!_isRunning) return;
+            bool wasRunning = _isRunning || _listener != null || _listenerThread != null;
+            CleanupService();
+            if (!wasRunning)
+                return;
 
+            _port = _preferredPort;
+            PublishStatus(ServiceState.Stopped, "Stopped; not listening.");
+        }
+
+        private void CleanupService()
+        {
+            _isRunning = false;
+            try { _sessionService.Stop(); } catch { }
+            try { _listener?.Stop(); } catch { }
+            _listener = null;
+            try { CloseClients(); } catch { }
+            try { _commandGate.Stop(); } catch { }
+            try { _drainBarrier.Shutdown(); } catch { }
             try
             {
-                _isRunning = false;
-
-                _listener?.Stop();
-                _listener = null;
-
-                if(_listenerThread!=null && _listenerThread.IsAlive)
-                {
+                if (_listenerThread != null && _listenerThread.IsAlive)
                     _listenerThread.Join(1000);
-                }
-
-                PublishStatus(ServiceState.Stopped, "Stopped; not listening.");
             }
-            catch (Exception ex)
-            {
-                string message = $"Unable to stop the listener: {ex.Message}";
-                _logger.Error(message);
-                PublishStatus(ServiceState.Error, message);
-            }
+            catch { }
+            _listenerThread = null;
         }
 
         private void ListenForClients()
@@ -177,6 +195,8 @@ namespace revit_mcp_plugin.Core
                 while (_isRunning)
                 {
                     TcpClient client = _listener.AcceptTcpClient();
+                    lock (_clientsLock)
+                        _clients.Add(client);
                     Interlocked.Increment(ref _clientCount);
                     PublishConnectedStatus();
 
@@ -236,7 +256,10 @@ namespace revit_mcp_plugin.Core
                     {
                         System.Diagnostics.Trace.WriteLine($"Received message: {message}");
 
-                        string response = ProcessJsonRPCRequest(message);
+                        string response = ProcessJsonRPCRequest(message, tcpClient);
+
+                        if (response == null)
+                            return;
 
                         // Send response.
                         byte[] responseData = Encoding.UTF8.GetBytes(response);
@@ -251,19 +274,21 @@ namespace revit_mcp_plugin.Core
             finally
             {
                 tcpClient.Close();
+                lock (_clientsLock)
+                    _clients.Remove(tcpClient);
                 Interlocked.Decrement(ref _clientCount);
                 if (Status.State != ServiceState.Error)
                     PublishConnectedStatus();
             }
         }
 
-        private string ProcessJsonRPCRequest(string requestJson)
+        private string ProcessJsonRPCRequest(string requestJson, TcpClient tcpClient)
         {
             JsonRPCRequest request;
 
             try
             {
-                // Parse JSON-RPC requests.
+                JObject rawRequest = JObject.Parse(requestJson);
                 request = JsonConvert.DeserializeObject<JsonRPCRequest>(requestJson);
 
                 // Verify that the request format is valid.
@@ -276,37 +301,92 @@ namespace revit_mcp_plugin.Core
                     );
                 }
 
-                // Search for the command in the registry.
+                if (string.Equals(request.Method, "mcp_session_info", StringComparison.Ordinal))
+                    return CreateSuccessResponse(request.Id, new JObject
+                    {
+                        ["session"] = _sessionService.GetCurrent(_commandGate.IsBusy),
+                        ["sessions"] = _sessionService.GetSessions(_commandGate.IsBusy)
+                    });
+
+                JToken requestedSessionId = rawRequest["sessionId"];
+                string actualSessionId = _sessionService.GetCurrent(false).Value<string>("sessionId");
+                if (requestedSessionId?.Type == JTokenType.String &&
+                    !string.Equals(requestedSessionId.Value<string>(), actualSessionId, StringComparison.Ordinal))
+                {
+                    return CreateErrorResponse(request.Id, -32001, "Revit session mismatch", new
+                    {
+                        expectedSessionId = requestedSessionId.Value<string>(),
+                        actualSessionId
+                    });
+                }
+
                 if (!_commandRegistry.TryGetCommand(request.Method, out var command))
                 {
                     return CreateErrorResponse(request.Id, JsonRPCErrorCodes.MethodNotFound,
                         $"Method '{request.Method}' not found");
                 }
 
-                bool commandFailed = false;
-                CommandStarted(request.Method);
-                // Execute command. The scope lets FailureGuard answer failure
-                // dialogs raised meanwhile and report them with the result.
-                using (var scope = McpCommandScope.Enter(request.Method))
+                int waitLimit = GetWaitLimit(rawRequest);
+                var queueWait = Stopwatch.StartNew();
+                CommandGateAcquireResult acquireResult = _commandGate.Acquire(
+                    () => IsClientConnected(tcpClient), waitLimit, out CommandGateLease lease);
+                if (acquireResult == CommandGateAcquireResult.Disconnected)
+                    return null;
+                if (acquireResult != CommandGateAcquireResult.Acquired)
                 {
-                    try
-                    {
-                        object result = command.Execute(request.GetParamsObject(), request.Id);
+                    return IsClientConnected(tcpClient)
+                        ? CreateErrorResponse(request.Id, -32002, "Revit is busy; the call was not started")
+                        : null;
+                }
 
-                        return CreateSuccessResponse(request.Id, AttachFailureReport(result, scope));
-                    }
-                    catch (Exception ex)
+                bool drain = false;
+                bool commandFailed = false;
+                try
+                {
+                    if (!IsClientConnected(tcpClient))
+                        return null;
+                    if (queueWait.ElapsedMilliseconds >= waitLimit)
+                        return CreateErrorResponse(request.Id, -32002, "Revit is busy; the call was not started");
+
+                    CommandStarted(request.Method);
+                    using (var scope = McpCommandScope.Enter(request.Method))
                     {
-                        string message = ex.Message;
-                        if (scope.HasFailures)
-                            message += $" [Revit failures: {scope.GetSummary()}]";
-                        commandFailed = true;
-                        ReportError($"Command {request.Method} failed: {message}");
-                        return CreateErrorResponse(request.Id, JsonRPCErrorCodes.InternalError, message);
+                        try
+                        {
+                            object result = command.Execute(request.GetParamsObject(), request.Id);
+                            JToken resultToken = result as JToken ?? (result == null ? JValue.CreateNull() : JToken.FromObject(result));
+                            drain = CommandTimeoutDetector.IsTimeout(resultToken);
+                            return CreateSuccessResponse(request.Id, AttachFailureReport(resultToken, scope));
+                        }
+                        catch (Exception ex)
+                        {
+                            drain = CommandTimeoutDetector.IsTimeout(ex);
+                            string message = ex.Message;
+                            if (scope.HasFailures)
+                                message += $" [Revit failures: {scope.GetSummary()}]";
+                            commandFailed = true;
+                            ReportError($"Command {request.Method} failed: {message}");
+                            return CreateErrorResponse(request.Id, JsonRPCErrorCodes.InternalError, message);
+                        }
+                        finally
+                        {
+                            CommandFinished(commandFailed);
+                        }
                     }
-                    finally
+                }
+                finally
+                {
+                    if (drain)
+                        lease.Drain(release => _drainBarrier.BeginDrain(() =>
+                        {
+                            release();
+                            PublishConnectedStatus();
+                        }));
+                    else
                     {
-                        CommandFinished(commandFailed);
+                        lease.Dispose();
+                        if (!commandFailed)
+                            PublishConnectedStatus();
                     }
                 }
             }
@@ -328,6 +408,58 @@ namespace revit_mcp_plugin.Core
                     $"Internal error: {ex.Message}"
                 );
             }
+        }
+
+        internal void RefreshSession()
+        {
+            if (!_isRunning || _uiApp == null)
+                return;
+
+            _sessionService.Update(GetActiveDocumentName(), GetOpenDocumentNames());
+        }
+
+        private TcpListener CreateListener()
+        {
+            return PortBinding.Bind(PortBinding.GetCandidates(_preferredPort), IPAddress.Any, out _port);
+        }
+
+        private int GetWaitLimit(JObject request)
+        {
+            JToken token = request["timeoutMs"];
+            return token != null && token.Type == JTokenType.Integer && token.Value<long>() > 0 && token.Value<long>() <= int.MaxValue
+                ? (int)token.Value<long>()
+                : 120000;
+        }
+
+        private static bool IsClientConnected(TcpClient client)
+        {
+            try
+            {
+                Socket socket = client.Client;
+                return client.Connected && !(socket.Poll(0, SelectMode.SelectRead) && socket.Available == 0);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private string GetActiveDocumentName()
+        {
+            try { return _uiApp.ActiveUIDocument?.Document?.Title; } catch { return null; }
+        }
+
+        private System.Collections.Generic.List<string> GetOpenDocumentNames()
+        {
+            var names = new System.Collections.Generic.List<string>();
+            try
+            {
+                foreach (Autodesk.Revit.DB.Document document in _uiApp.Application.Documents)
+                    if (!document.IsLinked)
+                        names.Add(document.Title);
+            }
+            catch { }
+            return names;
         }
 
         public void ReportError(string message)
@@ -354,15 +486,32 @@ namespace revit_mcp_plugin.Core
             }
             if (failed)
                 PublishStatus(ServiceState.Error, Status.Message);
-            else
-                PublishConnectedStatus();
         }
 
         private void ListenerFailed(string message)
         {
             _isRunning = false;
             _listener = null;
+            CloseClients();
+            _commandGate.Stop();
+            _drainBarrier.Deactivate();
+            _sessionService.Stop();
             ReportError(message);
+        }
+
+        private void CloseClients()
+        {
+            TcpClient[] clients;
+            lock (_clientsLock)
+            {
+                clients = new TcpClient[_clients.Count];
+                _clients.CopyTo(clients);
+            }
+
+            foreach (TcpClient client in clients)
+            {
+                try { client.Close(); } catch { }
+            }
         }
 
         private void PublishConnectedStatus()
@@ -370,12 +519,16 @@ namespace revit_mcp_plugin.Core
             if (!_isRunning)
                 return;
 
-            if (Volatile.Read(ref _activeCommandCount) > 0)
+            if (_commandGate.IsDraining)
+            {
+                PublishStatus(ServiceState.CommandRunning, "Waiting for Revit to finish a timed-out command.");
+            }
+            else if (_commandGate.IsBusy)
             {
                 string commandName;
                 lock (_statusLock)
                     commandName = _activeCommand;
-                PublishStatus(ServiceState.CommandRunning, $"Running {commandName}.");
+                PublishStatus(ServiceState.CommandRunning, $"Running {commandName ?? "command"}.");
             }
             else if (Volatile.Read(ref _clientCount) > 0)
             {
@@ -410,15 +563,14 @@ namespace revit_mcp_plugin.Core
         /// Adds the failures Revit raised during the command as "revitFailures" to an
         /// object result, so the caller learns about dismissed warnings and rollbacks.
         /// </summary>
-        private object AttachFailureReport(object result, McpCommandScope scope)
+        private JToken AttachFailureReport(JToken result, McpCommandScope scope)
         {
             if (!scope.HasFailures) return result;
 
-            JToken token = result is JToken jToken ? jToken : result == null ? null : JToken.FromObject(result);
-            if (token is JObject obj)
+            if (result is JObject obj)
             {
                 obj["revitFailures"] = scope.GetReport();
-                return obj;
+                return result;
             }
 
             _logger.Warning("Command {0}: Revit failures not attached to a non-object result: {1}",

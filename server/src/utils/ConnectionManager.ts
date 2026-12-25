@@ -14,7 +14,9 @@ export async function withRevitConnection<T>(
   operation: (client: RevitClientConnection) => Promise<T>
 ): Promise<T> {
   const target = currentRevitTarget();
-  const key = `${target.host}:${target.port}`;
+  // Keyed by the session identity too, so a reused port never inherits another
+  // session's queue and its units cache stays per target.
+  const key = `${target.host}:${target.port}${target.sessionId ? `#${target.sessionId}` : ""}`;
 
   // Wait for any pending connection to the same Revit to complete before starting a new one
   const previousMutex = connectionMutexes.get(key) ?? Promise.resolve();
@@ -25,7 +27,7 @@ export async function withRevitConnection<T>(
   connectionMutexes.set(key, mutex);
   await previousMutex;
 
-  const revitClient = new RevitClientConnection(target.host, target.port);
+  const revitClient = new RevitClientConnection(target.host, target.port, target.sessionId);
 
   try {
     // Connect to the Revit client

@@ -40,6 +40,13 @@ namespace revit_mcp_plugin.Core
             // Answer transaction warnings / errors raised by MCP commands instead of
             // letting a modal failure dialog block Revit (active only while a command runs).
             FailureGuard.Register(application.ControlledApplication, new Utils.Logger());
+            application.ControlledApplication.DocumentOpened += RefreshSession;
+            application.ControlledApplication.DocumentCreated += RefreshSession;
+            application.ControlledApplication.DocumentClosing += RefreshSession;
+            application.ControlledApplication.DocumentClosed += RefreshSession;
+            application.ControlledApplication.DocumentSaved += RefreshSession;
+            application.ControlledApplication.DocumentSavedAs += RefreshSession;
+            application.ViewActivated += RefreshSession;
             try { UpdateService.Instance.Start(application.ControlledApplication.VersionNumber); } catch { }
 
             return Result.Succeeded;
@@ -58,12 +65,16 @@ namespace revit_mcp_plugin.Core
 
         public Result OnShutdown(UIControlledApplication application)
         {
+            application.ControlledApplication.DocumentOpened -= RefreshSession;
+            application.ControlledApplication.DocumentCreated -= RefreshSession;
+            application.ControlledApplication.DocumentClosing -= RefreshSession;
+            application.ControlledApplication.DocumentClosed -= RefreshSession;
+            application.ControlledApplication.DocumentSaved -= RefreshSession;
+            application.ControlledApplication.DocumentSavedAs -= RefreshSession;
+            application.ViewActivated -= RefreshSession;
             try
             {
-                if (SocketService.Instance.IsRunning)
-                {
-                    SocketService.Instance.Stop();
-                }
+                SocketService.Instance.Stop();
             }
             catch { }
 
@@ -71,6 +82,11 @@ namespace revit_mcp_plugin.Core
             try { UpdateService.Instance.SchedulePluginInstallOnShutdown(); } catch { }
 
             return Result.Succeeded;
+        }
+
+        private static void RefreshSession(object sender, EventArgs args)
+        {
+            SocketService.Instance.RefreshSession();
         }
     }
 }

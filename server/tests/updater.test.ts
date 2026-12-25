@@ -197,11 +197,11 @@ describe("checkForUpdate", () => {
     try {
       vi.stubGlobal(
         "fetch",
-        vi.fn(async () => new Response(manifestFor("1.5.0"), { status: 200 }))
+        vi.fn(async () => new Response(manifestFor("99.0.0"), { status: 200 }))
       );
       const newer = await checkForUpdate({ feedUrl: DEFAULT_FEED_URL, dir });
       expect(newer.available).toBe(true);
-      expect(newer.asset?.version).toBe("1.5.0");
+      expect(newer.asset?.version).toBe("99.0.0");
 
       vi.stubGlobal(
         "fetch",
@@ -218,7 +218,7 @@ describe("checkForUpdate", () => {
   it("throttles repeat checks to 4h and reuses the cached answer", async () => {
     const dir = tempDir();
     try {
-      const fetchMock = vi.fn(async () => new Response(manifestFor("1.5.0"), { status: 200 }));
+      const fetchMock = vi.fn(async () => new Response(manifestFor("99.0.0"), { status: 200 }));
       vi.stubGlobal("fetch", fetchMock);
       const first = await checkForUpdate({ feedUrl: DEFAULT_FEED_URL, dir, now: 1_000 });
       expect(first.available).toBe(true);
@@ -227,7 +227,7 @@ describe("checkForUpdate", () => {
       vi.stubGlobal("fetch", vi.fn(async () => new Response(manifestFor("2.0.0"), { status: 200 })));
       const throttled = await checkForUpdate({ feedUrl: DEFAULT_FEED_URL, dir, now: 1_000 + 3 * HOUR });
       expect(throttled.throttled).toBe(true);
-      expect(throttled.asset?.version).toBe("1.5.0");
+      expect(throttled.asset?.version).toBe("99.0.0");
 
       const afterFourHours = await checkForUpdate({ feedUrl: DEFAULT_FEED_URL, dir, now: 1_000 + 4 * HOUR });
       expect(afterFourHours.throttled).toBe(false);
@@ -350,7 +350,7 @@ describe("maybeCheckAndStage", () => {
         vi.fn(async (url: string) => {
           if (url.endsWith("latest.yml")) {
             return new Response(
-              `version: 1.5.0\nfiles:\n  - url: ${assetNameFor("1.5.0")}\n    sha512: ${sha512}\n`,
+              `version: 99.0.0\nfiles:\n  - url: ${assetNameFor("99.0.0")}\n    sha512: ${sha512}\n`,
               { status: 200 }
             );
           }
@@ -358,7 +358,7 @@ describe("maybeCheckAndStage", () => {
         })
       );
       const pending = await maybeCheckAndStage({ feedUrl: DEFAULT_FEED_URL, dir, force: true });
-      expect(pending?.version).toBe("1.5.0");
+      expect(pending?.version).toBe("99.0.0");
       expect(existsSync(pending!.path)).toBe(true);
 
       vi.stubGlobal("fetch", vi.fn(async () => new Response("boom", { status: 500 })));

@@ -40,6 +40,14 @@ namespace revit_mcp_plugin.Utils
 
             return logsDirectory;
         }
+        public static string GetSessionsDirectoryPath()
+        {
+            string sessionsDirectory = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "revit-mcp", "sessions");
+            EnsureDirectoryExists(sessionsDirectory);
+            return sessionsDirectory;
+        }
         /// <summary>
         /// Gets the path to the command registry file.
         /// If the file doesn't exist, creates it with default content.

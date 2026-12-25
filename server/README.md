@@ -166,6 +166,14 @@ Geometry and quantity inputs and outputs in model space use the active wire unit
 | `query_stored_data` | data | Query stored project and room data |
 | `send_code_to_revit` | automation | Send C# code to Revit to execute (refuses unless `REVIT_MCP_ALLOW_RAW_CODE=1`) |
 | `say_hello` | core | Display a greeting dialog in Revit (connection test) |
+| `list_revit_sessions` | core | List Revit sessions running on this PC |
+| `select_revit_session` | core | Choose the Revit session for this chat |
+
+## Several Revits on one PC
+
+Each Revit takes the first free port from 8080 to 8089. With one Revit, everything works as before. With two or more, choose once in a form, or from a numbered list in chat when the AI app shows no form. The AI then passes `revitSession` on every call. Nothing runs on a guess, and a closed Revit is never replaced by another while a call carries its id.
+
+Setting `REVIT_PORT` or `REVIT_HOST` turns the picker off. Both the plugin and server must be version 1.7.0. A session is `ready` when no MCP command is running; it can still have a dialog open.
 
 ## Updating over the LAN feed
 

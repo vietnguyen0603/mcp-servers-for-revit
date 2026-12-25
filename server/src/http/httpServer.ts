@@ -8,6 +8,10 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { runWithRevitTarget } from "../utils/revitTarget.js";
 import type { ResolvedUser, UserRegistry } from "./users.js";
 
+export interface ServerFactoryOptions {
+  sessionRouting: boolean;
+}
+
 export interface HttpServerOptions {
   port: number;
   host: string;
@@ -25,7 +29,7 @@ export interface HttpServerOptions {
    */
   releasesDir?: string;
   /** Builds a fresh MCP server (with its own tool catalog) for each session. */
-  createServer: () => Promise<McpServer>;
+  createServer: (options: ServerFactoryOptions) => Promise<McpServer>;
   /** Close sessions idle for this long. Default 12 h. */
   sessionIdleMs?: number;
   /** Largest accepted request body. Default 50 MB. */
@@ -133,7 +137,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
   const maxBodyBytes = options.maxBodyBytes ?? 50 * 1024 * 1024;
 
   async function openSession(user: ResolvedUser): Promise<StreamableHTTPServerTransport> {
-    const server = await options.createServer();
+    const server = await runWithRevitTarget(user.target, () => options.createServer({ sessionRouting: false }));
     const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
       sessionIdGenerator: () => randomUUID(),
       onsessioninitialized: (id) => {
@@ -145,7 +149,7 @@ export async function startHttpServer(options: HttpServerOptions): Promise<Runni
       const id = transport.sessionId;
       if (id && sessions.delete(id)) console.error(`Session closed for ${user.name}`);
     };
-    await server.connect(transport);
+    await runWithRevitTarget(user.target, () => server.connect(transport));
     return transport;
   }
 

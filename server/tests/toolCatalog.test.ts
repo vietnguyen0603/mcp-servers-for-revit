@@ -21,7 +21,13 @@ function ok(text: string) {
 /** Register a representative subset of real tool names with stub handlers. */
 async function setup(mode: ToolMode = "dynamic", preload: string[] = []) {
   const server = new McpServer({ name: "test", version: "1.0.0" });
-  const catalog = new ToolCatalog(server);
+  // Hermetic session router: no local discovery, always run on the default target.
+  const router = {
+    resolveCall: async () => ({ kind: "run" as const, target: { host: "localhost", port: 8080 }, reportSession: null }),
+    listSessions: async () => [],
+    selectSession: async () => ({ isError: true, text: "no sessions" }),
+  };
+  const catalog = new ToolCatalog(server, { router });
   const capturing = catalog.capturingServer();
   const beamHandler = vi.fn(async (args: unknown) => ok(JSON.stringify(args)));
 

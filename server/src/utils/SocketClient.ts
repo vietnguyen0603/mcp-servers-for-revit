@@ -5,15 +5,19 @@ import { getWireUnits } from "./wireUnits.js";
 export class RevitClientConnection {
   host: string;
   port: number;
+  /** Session identity from discovery; null keeps today's wire format. */
+  sessionId: string | null;
   socket: net.Socket;
   isConnected: boolean = false;
   responseCallbacks: Map<string, (response: string) => void> = new Map();
   buffer: string = "";
 
-  constructor(host: string, port: number) {
+  constructor(host: string, port: number, sessionId?: string | null) {
     this.host = host;
     this.port = port;
+    this.sessionId = sessionId ?? null;
     this.socket = new net.Socket();
+    this.socket.setEncoding("utf8");
     this.setupSocketListeners();
   }
 
@@ -23,8 +27,7 @@ export class RevitClientConnection {
     });
 
     this.socket.on("data", (data) => {
-      // Append received data to the buffer
-      const dataString = data.toString();
+      const dataString = typeof data === "string" ? data : data.toString("utf8");
       this.buffer += dataString;
 
       // Try to parse a complete JSON response
@@ -33,6 +36,10 @@ export class RevitClientConnection {
 
     this.socket.on("close", () => {
       this.isConnected = false;
+      this.failPending(
+        "The connection to Revit closed before a response arrived. The command result is unknown — " +
+          "it may have run or may still be running in Revit. Check the model state before retrying."
+      );
     });
 
     this.socket.on("error", (error) => {
@@ -114,27 +121,27 @@ export class RevitClientConnection {
         // Generate a request ID
         const requestId = this.generateRequestId();
 
-        // Create a JSON-RPC compliant request object
-        const commandObj = {
+        // Create a JSON-RPC compliant request object. A discovered session also
+        // carries its identity and this call's timeout so the plugin can drop the
+        // call before it starts; old plugins ignore both fields.
+        const commandObj: Record<string, unknown> = {
           jsonrpc: "2.0",
           method: command,
           params: params,
           id: requestId,
         };
+        if (this.sessionId) {
+          commandObj.sessionId = this.sessionId;
+          const margin = Math.min(1000, Math.max(10, Math.round(timeoutMs * 0.1)));
+          commandObj.timeoutMs = Math.max(1, timeoutMs - margin);
+        }
 
         // Store the callback
         this.responseCallbacks.set(requestId, (responseData) => {
           try {
             const response = JSON.parse(responseData);
             if (response.error) {
-              let message = response.error.message || "Unknown error from Revit";
-              // JSON-RPC "method not found": this Revit runs an older command set
-              if (response.error.code === -32601) {
-                message +=
-                  ". This Revit's command set does not have this command yet, or it is disabled in Settings. " +
-                  "Restart Revit to load the current command set. If it is still missing, the local command registry may be stale; wait for it to refresh, then restart Revit again.";
-              }
-              reject(new Error(message));
+              reject(new Error(this.renderRevitError(response.error)));
             } else {
               resolve(response.result);
             }
@@ -155,12 +162,67 @@ export class RevitClientConnection {
         setTimeout(() => {
           if (this.responseCallbacks.has(requestId)) {
             this.responseCallbacks.delete(requestId);
-            reject(new Error(`Command timed out after ${Math.round(timeoutMs / 1000)} s: ${command}`));
+            reject(
+              new Error(
+                `Command timed out after ${Math.round(timeoutMs / 1000)} s: ${command}. ` +
+                  "The result is unknown — the command may have run or may still be running in Revit. " +
+                  "Check the model state before retrying."
+              )
+            );
+            // Destroy the socket so the plugin can drop this call if it was queued.
+            this.dropConnection();
           }
         }, timeoutMs); // default 2 minutes
       } catch (error) {
         reject(error);
       }
     });
+  }
+
+  private renderRevitError(error: { code?: unknown; message?: unknown; data?: unknown }): string {
+    const code = error.code;
+    if (code === -32001) {
+      const data = (typeof error.data === "object" && error.data !== null ? error.data : {}) as Record<
+        string,
+        unknown
+      >;
+      const expected = typeof data.expectedSessionId === "string" ? data.expectedSessionId : "unknown";
+      const actual = typeof data.actualSessionId === "string" ? data.actualSessionId : "unknown";
+      return (
+        `Revit session mismatch: the command was not started. This chat selected Revit session ${expected}, ` +
+        `but port ${this.port} now answers as session ${actual}. Nothing ran. Do not retry on another Revit ` +
+        `automatically; call list_revit_sessions and ask the user to choose again.`
+      );
+    }
+    if (code === -32002) {
+      return (
+        `Revit is busy with another command, so this call was not started. Nothing ran and it is safe to retry ` +
+        `the same call with the same revitSession once Revit is free.`
+      );
+    }
+    let message = typeof error.message === "string" && error.message ? error.message : "Unknown error from Revit";
+    // JSON-RPC "method not found": this Revit runs an older command set
+    if (code === -32601) {
+      message +=
+        ". This Revit's command set does not have this command yet, or it is disabled in Settings. " +
+        "Restart Revit to load the current command set. If it is still missing, the local command registry may be stale; wait for it to refresh, then restart Revit again.";
+    }
+    return message;
+  }
+
+  private dropConnection(): void {
+    this.failPending(
+      "The socket to Revit was closed after a timeout. The result of pending commands is unknown — " +
+        "they may have run in Revit. Check the model state before retrying."
+    );
+    this.socket.destroy();
+  }
+
+  private failPending(reason: string): void {
+    if (this.responseCallbacks.size === 0) return;
+    const synthetic = JSON.stringify({ error: { code: -32000, message: reason } });
+    const callbacks = [...this.responseCallbacks.values()];
+    this.responseCallbacks.clear();
+    for (const callback of callbacks) callback(synthetic);
   }
 }

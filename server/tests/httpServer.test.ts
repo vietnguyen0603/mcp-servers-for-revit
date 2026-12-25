@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { clientAddress, startHttpServer, type RunningHttpServer } from "../src/http/httpServer.js";
+import { clientAddress, startHttpServer, type RunningHttpServer, type ServerFactoryOptions } from "../src/http/httpServer.js";
+import { ToolCatalog } from "../src/catalog/ToolCatalog.js";
 import { parseUsers, UserRegistry } from "../src/http/users.js";
 import { withRevitConnection } from "../src/utils/ConnectionManager.js";
 
@@ -25,9 +26,10 @@ async function fakeRevit(name: string): Promise<{ port: number; commands: string
   return { port, commands, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }
 
-async function createTestServer(): Promise<McpServer> {
+async function createTestServer(options: ServerFactoryOptions): Promise<McpServer> {
   const server = new McpServer({ name: "test", version: "1.0.0" });
-  server.tool("whoami", "Ask the connected Revit who it is", async () => {
+  const catalog = new ToolCatalog(server, { sessionRouting: options.sessionRouting });
+  catalog.capturingServer().tool("whoami", "Ask the connected Revit who it is", async () => {
     const result = await withRevitConnection((client) => client.sendCommand("whoami", {}));
     return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
   });
@@ -88,6 +90,9 @@ describe("HTTP server", () => {
     const { revitA, revitB, running, url } = await setup();
     const alice = await connect(url, TOKEN_A);
     const bob = await connect(url, TOKEN_B);
+
+    const tools = await alice.client.listTools();
+    expect(tools.tools.find((tool) => tool.name === "whoami")?.inputSchema).not.toHaveProperty("properties.revitSession");
 
     const answers = await Promise.all([whoami(alice.client), whoami(bob.client), whoami(alice.client)]);
 

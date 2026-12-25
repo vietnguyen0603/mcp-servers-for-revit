@@ -4,6 +4,8 @@ import { AsyncLocalStorage } from "async_hooks";
 export interface RevitTarget {
   host: string;
   port: number;
+  /** Session identity sent with every request so a reused port cannot receive another session's command. */
+  sessionId?: string;
 }
 
 const storage = new AsyncLocalStorage<RevitTarget>();
@@ -33,4 +35,9 @@ export function runWithRevitTarget<T>(target: RevitTarget, fn: () => T): T {
 /** Target bound by the current HTTP request, else the environment default. */
 export function currentRevitTarget(): RevitTarget {
   return storage.getStore() ?? defaultRevitTarget();
+}
+
+/** Target bound by the current HTTP request; undefined in stdio mode. */
+export function boundRevitTarget(): RevitTarget | undefined {
+  return storage.getStore();
 }

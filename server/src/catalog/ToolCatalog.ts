@@ -1,5 +1,6 @@
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, ElicitRequestFormParams } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import {
   getParseErrorMessage,
   normalizeObjectSchema,
@@ -9,6 +10,14 @@ import { toJsonSchemaCompat } from "@modelcontextprotocol/sdk/server/zod-json-sc
 import { CATALOGS, CORE_CATALOG, resolveCatalog } from "./catalogs.js";
 import { TOOL_MANIFEST, type ToolManifestEntry } from "./toolManifest.js";
 import { flagBatchFailures } from "../utils/batchOutcome.js";
+import { boundRevitTarget, runWithRevitTarget } from "../utils/revitTarget.js";
+import {
+  revitSessionRouter,
+  PICKER_TIMEOUT_MS,
+  type ElicitFn,
+  type SessionRouter,
+} from "../utils/sessionGate.js";
+import { sessionDisplayToken, sessionLabel, type RevitSessionInfo } from "../utils/revitSessions.js";
 
 /**
  * - `dynamic`: expose core tools plus the catalog meta tools; other catalogs
@@ -75,8 +84,71 @@ type ToolHandler = (args: unknown, extra: unknown) => CallToolResult | Promise<C
 
 const SUMMARY_MAX_LENGTH = 200;
 
+const revitSessionParam = z
+  .string()
+  .min(1)
+  .max(64)
+  .optional()
+  .describe("Revit session id from list_revit_sessions.");
+
+const SESSION_EXEMPT_TOOLS = new Set([
+  "list_revit_sessions",
+  "select_revit_session",
+  "get_server_version",
+  "store_project_data",
+  "store_room_data",
+  "query_stored_data",
+  "image_info",
+  "crop_image_grid",
+  "overlay_images",
+]);
+
+function sessionRoutingApplies(toolName: string, enabled: boolean): boolean {
+  return enabled && !SESSION_EXEMPT_TOOLS.has(toolName) && boundRevitTarget() === undefined;
+}
+
+/** A raw Zod shape: a plain object whose values are all schemas (possibly none). */
+function isZodShape(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const values = Object.values(value);
+  return values.every((item) => typeof (item as { safeParse?: unknown })?.safeParse === "function");
+}
+
 export function errorResult(text: string): CallToolResult {
   return { content: [{ type: "text", text }], isError: true };
+}
+
+function routeSessionCall(
+  handler: (...args: unknown[]) => unknown,
+  router: SessionRouter,
+  elicit: ElicitFn
+): (...args: unknown[]) => Promise<unknown> {
+  return async (args: unknown, extra: unknown) => {
+    const { revitSession, ...toolArgs } = (args ?? {}) as Record<string, unknown>;
+    // Shared HTTP mode binds a target per request: keep today's behaviour exactly.
+    if (boundRevitTarget() !== undefined) {
+      return flagBatchFailures(await handler(toolArgs, extra));
+    }
+    const resolution = await router.resolveCall(
+      typeof revitSession === "string" ? revitSession : undefined,
+      elicit
+    );
+    if (resolution.kind === "blocked") {
+      return errorResult(resolution.text);
+    }
+    const result = await runWithRevitTarget(resolution.target, async () =>
+      flagBatchFailures(await handler(toolArgs, extra))
+    );
+    return appendSessionReport(result, resolution.reportSession);
+  };
+}
+
+function appendSessionReport(result: unknown, session: RevitSessionInfo | null): unknown {
+  const content = result && typeof result === "object" ? (result as { content?: unknown }).content : undefined;
+  if (!session || !Array.isArray(content)) return result;
+  const token = sessionDisplayToken(session);
+  const text = `Revit used: ${sessionLabel(session)} (revitSession ${token}). Pass revitSession "${token}" on every later Revit call in this chat.`;
+  return { ...(result as Record<string, unknown>), content: [...content, { type: "text", text }] };
 }
 
 function summarize(description: string | undefined): string {
@@ -94,33 +166,49 @@ function tokenize(query: string): string[] {
     .filter((token) => token.length > 1);
 }
 
-/**
- * Two-layer tool registry. Layer 1 (`core`) is always exposed; layer 2 tools
- * are registered with the SDK but disabled until their catalog is enabled,
- * which keeps them out of `tools/list` and out of the model's context.
- */
+export interface ToolCatalogOptions {
+  router?: SessionRouter;
+  sessionRouting?: boolean;
+}
+
 export class ToolCatalog {
   private readonly entries = new Map<string, CatalogEntry>();
+  private readonly router: SessionRouter;
+  private readonly sessionRouting: boolean;
 
-  constructor(private readonly server: McpServer) {}
+  constructor(
+    private readonly server: McpServer,
+    options: ToolCatalogOptions = {}
+  ) {
+    this.router = options.router ?? revitSessionRouter;
+    this.sessionRouting = options.sessionRouting ?? true;
+  }
 
-  /**
-   * A view of the server that records every tool registered through it, so
-   * tool files keep calling `server.tool(...)` unchanged.
-   */
   capturingServer(): McpServer {
     const entries = this.entries;
+    const router = this.router;
+    const sessionRouting = this.sessionRouting;
+    const elicit: ElicitFn = (request: ElicitRequestFormParams) =>
+      this.server.server.elicitInput(request, { timeout: PICKER_TIMEOUT_MS });
     return new Proxy(this.server, {
       get(target, prop) {
         const value = Reflect.get(target, prop, target);
         if (typeof value !== "function") return value;
         if (prop === "tool" || prop === "registerTool") {
           return (name: string, ...rest: unknown[]) => {
-            // Flag batch results with failed items, whatever the tool facade did.
+            if (sessionRoutingApplies(name, sessionRouting)) {
+              const shapeIndex = rest.findIndex((item) => isZodShape(item));
+              if (shapeIndex >= 0) {
+                rest[shapeIndex] = { ...(rest[shapeIndex] as Record<string, unknown>), revitSession: revitSessionParam };
+              }
+            }
             const last = rest.length - 1;
             if (last >= 0 && typeof rest[last] === "function") {
               const handler = rest[last] as (...args: unknown[]) => unknown;
-              rest[last] = async (...args: unknown[]) => flagBatchFailures(await handler(...args));
+              const wrapped = sessionRoutingApplies(name, sessionRouting)
+                ? routeSessionCall(handler, router, elicit)
+                : async (...args: unknown[]) => flagBatchFailures(await handler(...args));
+              rest[last] = wrapped;
             }
             const handle = (value as (...args: unknown[]) => RegisteredTool).call(target, name, ...rest);
             entries.set(name, { name, handle, meta: TOOL_MANIFEST[name] });
@@ -165,10 +253,6 @@ export class ToolCatalog {
     }));
   }
 
-  /**
-   * Enable every tool belonging to the given catalog ids and notify the
-   * client once. Callers must pass resolved ids (see `resolveCatalog`).
-   */
   enableCatalogs(catalogIds: string[]): { enabled: string[]; alreadyEnabled: string[] } {
     const enabled: string[] = [];
     const alreadyEnabled: string[] = [];

@@ -6,6 +6,7 @@ import {
   ToolCatalog,
   readCatalogOptions,
   type CatalogOptions,
+  type ToolCatalogOptions,
 } from "../catalog/ToolCatalog.js";
 import { registerCatalogTools } from "../catalog/metaTools.js";
 
@@ -14,9 +15,10 @@ let loggedRegistration = false;
 
 export async function registerTools(
   server: McpServer,
-  options: CatalogOptions = readCatalogOptions()
+  options: CatalogOptions = readCatalogOptions(),
+  catalogOptions: ToolCatalogOptions = {}
 ): Promise<ToolCatalog> {
-  const catalog = new ToolCatalog(server);
+  const catalog = new ToolCatalog(server, catalogOptions);
   const capturingServer = catalog.capturingServer();
 
   // The single-exe build (scripts/build-exe.ts) has no tools directory to scan,

@@ -3,7 +3,7 @@ import path from "path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { registerTools } from "./tools/register.js";
-import { startHttpServer } from "./http/httpServer.js";
+import { startHttpServer, type ServerFactoryOptions } from "./http/httpServer.js";
 import { UserRegistry } from "./http/users.js";
 import { parsePort } from "./utils/revitTarget.js";
 import {
@@ -13,12 +13,12 @@ import {
   startBackgroundUpdateCheck,
 } from "./updater.js";
 
-async function createServer(): Promise<McpServer> {
+async function createServer(options: ServerFactoryOptions = { sessionRouting: true }): Promise<McpServer> {
   const server = new McpServer({
     name: "mcp-server-for-revit",
     version: getCurrentVersion(),
   });
-  await registerTools(server);
+  await registerTools(server, undefined, { sessionRouting: options.sessionRouting });
   return server;
 }
 
